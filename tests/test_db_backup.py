@@ -70,6 +70,51 @@ async def test_auto_backup_only_when_changed(h, pool):
     assert await auto.run_once() is True
 
 
+async def test_auto_backup_replaces_old_message_instead_of_new_one(h, pool, tmp_path, monkeypatch):
+    from aiogram.methods import EditMessageMedia
+    auto = _auto(h, pool)
+    await make_team(pool, 1, "Alpha")
+    assert await auto.run_once() is True
+    assert len(_docs(h)) == 1  # tests have no player archive file - only tournament.db
+    mid = auto._load_ids()["tournament"]
+
+    async def pinned(bot, chat_id):  # the fake Telegram doesn't remember pins
+        return SimpleNamespace(message_id=mid)
+    monkeypatch.setattr(db_backup, "find_pinned_backup", pinned)
+    h.clear()
+    await make_team(pool, 2, "Bravo")
+    assert await auto.run_once() is True
+    assert _docs(h) == []  # no new messages in the chat
+    edits = [m for m in h.tg.requests if isinstance(m, EditMessageMedia)]
+    assert len(edits) == 1 and edits[0].chat_id == ADMIN_ID and edits[0].message_id == mid
+    main = next(e for e in edits if e.media.media.filename.startswith("tournament_"))
+    (tmp_path / "fresh.db").write_bytes(main.media.media.data)
+    f = sqlite3.connect(tmp_path / "fresh.db")
+    assert {r[0] for r in f.execute("SELECT name FROM teams")} == {"Alpha", "Bravo"}  # the fresh copy
+    assert _pins(h) == []  # still the same pinned message, no re-pin noise
+
+
+async def test_auto_backup_sends_new_when_old_message_is_gone(h, pool):
+    from aiogram.exceptions import TelegramBadRequest
+    from aiogram.methods import EditMessageMedia
+    auto = _auto(h, pool)
+    await make_team(pool, 1, "Alpha")
+    await auto.run_once()
+    h.clear()
+    orig = h.tg.make_request
+
+    async def failing(bot, method, timeout=None):
+        if isinstance(method, EditMessageMedia):
+            h.tg.requests.append(method)
+            raise TelegramBadRequest(method, "message to edit not found")
+        return await orig(bot, method, timeout)
+    h.tg.make_request = failing
+    await make_team(pool, 2, "Bravo")
+    assert await auto.run_once() is True
+    assert any(d.document.filename.startswith("tournament_") for d in _docs(h))
+    assert len(_pins(h)) == 1
+
+
 async def test_auto_backup_on_shutdown(h, pool):
     auto = _auto(h, pool)
     await make_team(pool, 1, "Alpha")

@@ -13,6 +13,7 @@ logs/
 *.db
 *.db-wal
 *.db-shm
+backup_messages.json
 
 # local junk
 *.zip

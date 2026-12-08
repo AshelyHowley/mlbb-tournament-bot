@@ -63,9 +63,9 @@ def _has_data(db_bytes: bytes) -> bool:
 
 
 async def send_backup(bot, chat_id: int, cfg, archive_path: Optional[str], *, label: str = "",
-                      silent: bool = False, pin: bool = True) -> list[tuple[str, bytes]]:
+                      silent: bool = False, pin: bool = True) -> list[tuple[str, bytes, int]]:
     """Делает копии tournament.db и player_archive.db и отправляет их `chat_id`.
-    Возвращает отправленное [(имя, байты)]."""
+    Возвращает отправленное [(имя, байты, message_id)]."""
     import asyncio
     from datetime import datetime
     from zoneinfo import ZoneInfo
@@ -73,7 +73,7 @@ async def send_backup(bot, chat_id: int, cfg, archive_path: Optional[str], *, la
     from aiogram.types import BufferedInputFile
 
     stamp = datetime.now(ZoneInfo(cfg.timezone)).strftime("%Y-%m-%d_%H-%M")
-    sent: list[tuple[str, bytes]] = []
+    sent: list[tuple[str, bytes, int]] = []
     for name, path in (("tournament", sqlite_path(cfg.database_url)), ("player_archive", archive_path)):
         if not path:
             continue
@@ -88,7 +88,7 @@ async def send_backup(bot, chat_id: int, cfg, archive_path: Optional[str], *, la
             chat_id, BufferedInputFile(data, filename=f"{name}_{stamp}.db"),
             caption=f"💾 {label}{name}.db · {stamp}", disable_notification=silent,
         )
-        sent.append((name, data))
+        sent.append((name, data, msg.message_id))
         # пустую базу не закрепляем никогда: иначе после «сервер всё стёр» она вытеснит хорошую копию
         if pin and name == "tournament" and await asyncio.to_thread(_has_data, data):
             await _pin(bot, chat_id, msg.message_id)
@@ -155,8 +155,85 @@ class AutoBackup:
         digest = hashlib.sha256(data).hexdigest()
         if digest == self._last_hash or not await asyncio.to_thread(_has_data, data):
             return False
-        await send_backup(self.bot, self.cfg.admin_id, self.cfg, self.archive_path, label=label, silent=True)
+        if not await self._replace_in_place(label):
+            sent = await send_backup(self.bot, self.cfg.admin_id, self.cfg, self.archive_path,
+                                     label=label, silent=True)
+            self._save_ids({name: mid for name, _data, mid in sent})
         self._last_hash = digest
+        return True
+
+    # Автокопия не плодит новые сообщения: файл в прошлом сообщении с копией заменяется новым
+    # (editMessageMedia). Так в чате всегда одно сообщение на базу, закреп не дёргается.
+    def _ids_path(self) -> Optional[Path]:
+        path = sqlite_path(self.cfg.database_url)
+        return Path(path).with_name("backup_messages.json") if path else None
+
+    def _load_ids(self) -> dict:
+        import json
+        p = self._ids_path()
+        try:
+            data = json.loads(p.read_text(encoding="utf-8")) if p and p.exists() else {}
+            return {k: int(v) for k, v in data.items() if k in ("tournament", "player_archive")}
+        except (OSError, ValueError, TypeError, AttributeError):
+            return {}
+
+    def _save_ids(self, ids: dict) -> None:
+        import json
+        p = self._ids_path()
+        if not p or not ids:
+            return
+        merged = {**self._load_ids(), **ids}
+        try:
+            p.write_text(json.dumps(merged), encoding="utf-8")
+        except OSError:
+            pass
+
+    async def _replace_in_place(self, label: str) -> bool:
+        """Заменяет файлы в прошлых сообщениях с копиями. False - заменить нечего (или не вышло),
+        тогда вызывающий отправляет копию обычным новым сообщением."""
+        import asyncio
+        import logging
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        from aiogram.types import BufferedInputFile, InputMediaDocument
+
+        chat_id = self.cfg.admin_id
+        ids = self._load_ids()
+        pinned = await find_pinned_backup(self.bot, chat_id)
+        if pinned is not None:  # закреп - главная копия (её достаёт «📌 Из последней автокопии»)
+            ids["tournament"] = pinned.message_id
+        if "tournament" not in ids:
+            return False
+        stamp = datetime.now(ZoneInfo(self.cfg.timezone)).strftime("%Y-%m-%d_%H-%M")
+        done: dict = {}
+        for name, path in (("tournament", sqlite_path(self.cfg.database_url)), ("player_archive", self.archive_path)):
+            if not path:
+                continue
+            try:
+                data = await asyncio.to_thread(snapshot, path)
+            except (FileNotFoundError, sqlite3.DatabaseError):
+                continue
+            if len(data) > TELEGRAM_FILE_LIMIT:
+                continue
+            media = InputMediaDocument(media=BufferedInputFile(data, filename=f"{name}_{stamp}.db"),
+                                       caption=f"💾 {label}{name}.db · {stamp}")
+            mid = ids.get(name)
+            try:
+                if mid is None:
+                    raise LookupError
+                await self.bot.edit_message_media(media=media, chat_id=chat_id, message_id=mid)
+            except Exception:
+                if name == "tournament":
+                    logging.getLogger(__name__).info("backup message %s not editable, sending a new one", mid)
+                    return False  # старого сообщения нет - всё заново, с закрепом
+                msg = await self.bot.send_document(chat_id, media.media, caption=media.caption,
+                                                   disable_notification=True)
+                mid = msg.message_id
+            done[name] = mid
+        self._save_ids(done)
+        if pinned is None:  # главная копия была не закреплена (закреп сняли) - закрепляем
+            await _pin(self.bot, chat_id, done["tournament"])
         return True
 
     def start(self) -> None:
