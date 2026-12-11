@@ -503,6 +503,7 @@ async def finish_ok(cb: CallbackQuery, state: FSMContext, svc: Services) -> None
     try:
         tid, p = await svc.tournaments.finalize(tg_user(cb), force=bool(data.get("force")))
         await svc.stats.record_tournament(tid)  # итоги игроков - в архив (профиль, рейтинг сезона)
+        await svc.hall.add_tournament(tid)      # победитель - в зал славы
         poll = await svc.mvp.open_tournament_poll(tid)
         if poll is not None:
             from app.handlers.mvp import post_tournament_poll

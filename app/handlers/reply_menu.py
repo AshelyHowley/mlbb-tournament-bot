@@ -30,7 +30,7 @@ async def reply_button(message: Message, state: FSMContext, svc: Services) -> No
     elif message.text == kbs.BTN_ME:
         await show_me(message, svc)
     elif message.text == kbs.BTN_HOF:
-        await show_hof(message)
+        await show_hof(message, svc)
     else:
         text, markup = await menu_view(svc, uid)
         await message.answer(text, reply_markup=markup)
