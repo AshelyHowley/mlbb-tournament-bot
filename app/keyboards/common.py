@@ -125,8 +125,10 @@ def need_username(retry_cb: str, cancel_cb: str = "menu") -> InlineKeyboardMarku
     ])
 
 
-def my_reg_menu(can_unregister: bool = False) -> InlineKeyboardMarkup:
+def my_reg_menu(can_unregister: bool = False, solo: bool = False) -> InlineKeyboardMarkup:
     rows = []
+    if solo:
+        rows.append([B(text="🔎 Искать команду", callback_data="fa:menu")])
     if can_unregister:
         rows.append([B(text="❌ Сняться с регистрации", callback_data="me:unregister")])
     rows.append([B(text="◀️ В меню", callback_data="menu")])

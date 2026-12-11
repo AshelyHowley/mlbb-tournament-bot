@@ -68,7 +68,7 @@ async def show_me(cb: CallbackQuery | Message, svc: Services) -> None:
         parts.append(format_solo(reg, uid))
     # Unregister button only for captain
     can_unreg = (view is not None and view.captain_id == uid) or reg.solo
-    markup = my_reg_menu(can_unreg)
+    markup = my_reg_menu(can_unreg, solo=reg.solo)
     await show(cb, "\n\n".join(parts) or "Вы пока не зарегистрированы.", markup)
 
 _last_public_bracket: dict[int, int] = {}  # user id -> message id последней присланной картинки

@@ -29,6 +29,7 @@ from app.services.coins import CoinService
 from app.services.predictions import PredictionService
 from app.services.shop import ShopService
 from app.services.waitlist import WaitlistService
+from app.services.agents import AgentService
 
 
 @dataclass
@@ -59,6 +60,7 @@ class Services:
     predictions: PredictionService
     shop: ShopService
     waitlist: WaitlistService
+    agents: AgentService
 
     async def invite_link(self, token: str) -> str:
         me = await self.bot.me()  # cached by aiogram after the first call
