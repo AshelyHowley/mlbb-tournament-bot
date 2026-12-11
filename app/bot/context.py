@@ -19,6 +19,7 @@ from app.services.team import TeamService
 from app.services.tournament import TournamentService
 from app.services.tournament_setup import SetupService
 from app.services.checkin import CheckinService
+from app.services.schedule import ScheduleService
 
 
 @dataclass
@@ -39,6 +40,7 @@ class Services:
     check: ParticipantCheckService
     setup: SetupService
     checkin: CheckinService
+    schedule: ScheduleService
 
     async def invite_link(self, token: str) -> str:
         me = await self.bot.me()  # cached by aiogram after the first call
