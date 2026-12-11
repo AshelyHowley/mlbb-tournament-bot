@@ -287,10 +287,11 @@ class RegistrationAutomation:
     """Фоновая проверка раз в `interval` секунд: регистрация по анкете и чек-ин; пишет главному админу."""
 
     def __init__(self, setup: SetupService, bot: Bot, admin_id: int, tz: str, interval: float = 30.0, checkin=None,
-                 schedule=None):
+                 schedule=None, jobs=()):
         self.setup, self.bot, self.admin_id, self.tz, self.interval = setup, bot, admin_id, tz, interval
         self.checkin = checkin  # CheckinService: идёт тем же шагом, что и регистрация
         self.schedule = schedule  # ScheduleService: напоминания о матчах
+        self.jobs = list(jobs)  # прочие шаги: async job(now)
         self._task: Optional[asyncio.Task] = None
 
     async def run_once(self, now: Optional[datetime] = None) -> Optional[str]:
@@ -301,6 +302,8 @@ class RegistrationAutomation:
             await self.checkin.tick(self.bot, self.admin_id, self.tz, now)
         if self.schedule is not None:
             await self.schedule.tick(self.bot, self.tz, now)
+        for job in self.jobs:
+            await job(now)
         return action
 
     async def _report(self, action: str) -> None:

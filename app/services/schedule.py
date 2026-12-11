@@ -55,8 +55,11 @@ class Slot:
 
 
 def lobby_button(match_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="🎮 Отправить ID лобби", callback_data=f"lb:send:{match_id}")]])
+    """Кнопки капитана к матчу: ID лобби сопернику и сдача результата."""
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🎮 Отправить ID лобби", callback_data=f"lb:send:{match_id}")],
+        [InlineKeyboardButton(text="🏆 Мы выиграли", callback_data=f"rs:win:{match_id}")],
+    ])
 
 
 def clean_lobby(raw: str) -> str:
@@ -133,7 +136,7 @@ class ScheduleService:
                     f"👑 Капитан соперника: {opp_contact}\n"
                     "🕒 Расписание примерное: время сдвигается, если предыдущие матчи идут дольше или быстрее.\n\n"
                     f"Лобби создаётся по договорённости. Когда лобби будет готово, нажмите кнопку ниже и отправьте "
-                    f"ID — бот перешлёт его сопернику.{bans}"
+                    f"ID — бот перешлёт его сопернику. После игры капитан победителя нажимает «🏆 Мы выиграли».{bans}"
                 )
                 try:
                     await bot.send_message(cap, text, reply_markup=lobby_button(m["id"]))

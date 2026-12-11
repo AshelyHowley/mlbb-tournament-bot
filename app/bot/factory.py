@@ -18,6 +18,7 @@ from app.handlers import (
     admin_setup,
     checkin,
     schedule,
+    results,
     contact,
     fallback,
     registration,
@@ -44,6 +45,7 @@ from app.services.tournament import TournamentService
 from app.services.tournament_setup import SetupService
 from app.services.checkin import CheckinService
 from app.services.schedule import ScheduleService
+from app.services.results import ResultsService
 
 
 def build_bot(cfg: Config) -> Bot:
@@ -71,6 +73,7 @@ def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
         setup=setup,
         checkin=CheckinService(pool, setup, admin),
         schedule=ScheduleService(pool, setup),
+        results=ResultsService(pool, setup),
     )
 
 
@@ -86,7 +89,7 @@ def build_dispatcher(svc: Services, pool: object, storage: BaseStorage | None = 
     # order matters: deep-link /start (team) before plain /start & menu, admin routers gate themselves
     # (IsStaff, or IsAdmin for deputy management), fallback last
     for r in (
-        reply_menu.router, team.router, start.router, reviews.router, checkin.router, schedule.router, admin_setup.router, admin_panel.router, admin_notify.router,
+        reply_menu.router, team.router, start.router, reviews.router, checkin.router, schedule.router, results.router, admin_setup.router, admin_panel.router, admin_notify.router,
         admin_deputies.router, admin_history.router, admin_broadcast.router, admin_checks.router, contact.router, registration.router, fallback.router,
     ):
         dp.include_router(r)

@@ -161,4 +161,8 @@ async def menu_view(svc: Services, user_id: int):
             text += "\n🔒 Регистрация сейчас закрыта."
     else:
         text += "✅ Вы зарегистрированы."
-    return text, main_menu(svc.cfg, reg, await svc.roles.is_staff(user_id))
+    markup = main_menu(svc.cfg, reg, await svc.roles.is_staff(user_id))
+    if reg is not None and await svc.results.pending_for(user_id):  # капитан с незавершённым матчем
+        from aiogram.types import InlineKeyboardButton
+        markup.inline_keyboard.insert(0, [InlineKeyboardButton(text="🎮 Мой матч", callback_data="mm:show")])
+    return text, markup
