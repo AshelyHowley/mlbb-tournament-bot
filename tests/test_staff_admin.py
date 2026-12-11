@@ -49,8 +49,9 @@ async def test_logs_main_admin_only_and_audit(h, pool):
     assert "📜 Логи действий" not in h.buttons()
     await h.press(501, "alice", "log:act")
     assert "только главному" in h.answers()[-1].text
+    assert "📋 История регистраций" in h.buttons()  # история регистраций остаётся у заместителей
     await h.press(501, "alice", "log:reg")
-    assert "только главному" in h.answers()[-1].text
+    assert "только главному" not in (h.answers()[-1].text or "")
     await h.press(ADMIN_ID, "boss", "adm")
     assert "📜 Логи действий" in h.buttons() and "🕵️ Действия админов и стримеров" in h.buttons()
 

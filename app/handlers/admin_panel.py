@@ -942,7 +942,7 @@ async def bracket_export(cb: CallbackQuery, svc: Services) -> None:
     await show(cb, "✅ Файл отправлен.", akb.to_admin())
 
 
-@router.callback_query(F.data.regexp(r"^log:"), ~IsAdmin())
+@router.callback_query(F.data == "log:act", ~IsAdmin())
 async def logs_main_admin_only(cb: CallbackQuery) -> None:
     await cb.answer("Логи доступны только главному администратору.", show_alert=True)
 
