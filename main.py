@@ -9,6 +9,14 @@ from app.config import PROJECT_ROOT, ConfigError, load_config
 from app.utils.logging_setup import setup_logging
 
 
+def _mvp_job(bot, svc):
+    from app.handlers.mvp import mvp_tick
+
+    async def job(now=None):
+        await mvp_tick(bot, svc, now)
+    return job
+
+
 def _results_job(bot, svc):
     from app.handlers.results import results_tick
 
@@ -88,7 +96,7 @@ async def run() -> int:
             log.exception("restore offer failed")
         from app.services.tournament_setup import RegistrationAutomation
         automation = RegistrationAutomation(svc.setup, bot, cfg.admin_id, cfg.timezone, checkin=svc.checkin,
-                                            schedule=svc.schedule, jobs=[_results_job(bot, svc)])
+                                            schedule=svc.schedule, jobs=[_results_job(bot, svc), _mvp_job(bot, svc)])
         automation.start()
         log.info("Auto backup: %s", f"every {cfg.backup_every_hours} h" if cfg.backup_every_hours else "off")
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types(), handle_signals=True)

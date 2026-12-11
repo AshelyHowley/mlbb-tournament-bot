@@ -24,6 +24,7 @@ from app.services.results import ResultsService
 from app.services.logos import LogoService
 from app.services.stats import StatsService
 from app.services.season import SeasonService
+from app.services.mvp import MvpService
 
 
 @dataclass
@@ -49,6 +50,7 @@ class Services:
     logos: LogoService
     stats: StatsService
     season: SeasonService
+    mvp: MvpService
 
     async def invite_link(self, token: str) -> str:
         me = await self.bot.me()  # cached by aiogram after the first call

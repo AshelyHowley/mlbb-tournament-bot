@@ -22,6 +22,7 @@ from app.handlers import (
     logo,
     profile,
     season as season_h,
+    mvp,
     contact,
     fallback,
     registration,
@@ -52,6 +53,7 @@ from app.services.results import ResultsService
 from app.services.logos import LogoService
 from app.services.stats import StatsService
 from app.services.season import SeasonService
+from app.services.mvp import MvpService
 
 
 def build_bot(cfg: Config) -> Bot:
@@ -84,6 +86,7 @@ def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
         logos=LogoService(pool),
         stats=StatsService(archive_path_for(cfg.database_url), pool),
         season=season,
+        mvp=MvpService(pool, season),
     )
 
 
@@ -99,7 +102,7 @@ def build_dispatcher(svc: Services, pool: object, storage: BaseStorage | None = 
     # order matters: deep-link /start (team) before plain /start & menu, admin routers gate themselves
     # (IsStaff, or IsAdmin for deputy management), fallback last
     for r in (
-        reply_menu.router, team.router, start.router, reviews.router, checkin.router, schedule.router, results.router, logo.router, profile.router, season_h.router, admin_setup.router, admin_panel.router, admin_notify.router,
+        reply_menu.router, mvp.router, team.router, start.router, reviews.router, checkin.router, schedule.router, results.router, logo.router, profile.router, season_h.router, admin_setup.router, admin_panel.router, admin_notify.router,
         admin_deputies.router, admin_history.router, admin_broadcast.router, admin_checks.router, contact.router, registration.router, fallback.router,
     ):
         dp.include_router(r)
