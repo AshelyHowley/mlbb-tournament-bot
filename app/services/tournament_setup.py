@@ -307,8 +307,13 @@ class RegistrationAutomation:
             await self.checkin.tick(self.bot, self.admin_id, self.tz, now)
         if self.schedule is not None:
             await self.schedule.tick(self.bot, self.tz, now)
-        for job in self.jobs:
-            await job(now)
+        for job in self.jobs:  # каждый шаг отдельно: ошибка в одном не останавливает остальные
+            try:
+                await job(now)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("automation job %s failed", getattr(job, "__qualname__", job))
         return action
 
     async def _report(self, action: str) -> None:
