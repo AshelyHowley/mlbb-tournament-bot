@@ -9,6 +9,7 @@ import asyncio
 from typing import Optional
 
 from app.services.bracket_image import render_bracket_image
+from app.services.tournament import DEFAULT_TITLE
 
 BRACKET_ROWS_SQL = (
     "SELECT m.id, m.stage_code AS stage, m.next_match_id, "
@@ -23,10 +24,12 @@ BRACKET_ROWS_SQL = (
 _cache: dict[str, object] = {"key": None, "png": None}
 
 
-async def active_bracket_png(pool, title: str = "Турнир") -> Optional[bytes]:
-    """PNG сетки активного турнира или None, если в сетке ещё нет ни одного матча."""
+async def active_bracket_png(pool) -> Optional[bytes]:
+    """PNG сетки активного турнира (с его названием в заголовке) или None, если матчей ещё нет."""
     async with pool.acquire() as conn:
-        tid = await conn.fetchval("SELECT id FROM tournaments WHERE status = 'active' LIMIT 1")
+        t = await conn.fetchrow("SELECT id, name FROM tournaments WHERE status = 'active' LIMIT 1")
+        tid = t["id"] if t else None
+        title = (t["name"] if t else None) or DEFAULT_TITLE
         rows = [dict(r) for r in await conn.fetch(BRACKET_ROWS_SQL, tid)] if tid else []
     if not any(r["stage"] != "finalist" for r in rows):
         return None

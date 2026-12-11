@@ -42,7 +42,7 @@ async def history_card(cb: CallbackQuery, svc: Services) -> None:
         third = (await svc.tournaments.team_card(row["third_place_team_id"]))[0]["name"]
     status_line = "🏁 завершён штатно" if row["status"] == "completed" else "⚠️ завершён досрочно"
     lines = [
-        "🏆 <b>ИСТОРИЯ ТУРНИРА</b>", "",
+        "🏆 <b>ИСТОРИЯ ТУРНИРА</b>" + (f"\n«{esc(row['name'])}»" if row["name"] else ""), "",
         f"📅 Начало: {fmt_dt(row['started_at'], svc.cfg.timezone)}",
         f"🏁 Завершение: {fmt_dt(row['completed_at'], svc.cfg.timezone)} ({status_line})", "",
         f"👑 1 место: {esc(first) if first else 'не определено'}",
@@ -119,7 +119,11 @@ async def bracket(cb: CallbackQuery, svc: Services) -> None:
 
     tid = parse_int(cb.data.split(":")[2])
     rows = await svc.tournaments.bracket(tid)
-    pages = render_bracket(rows)
+    try:
+        name = (await svc.tournaments.get(tid))["name"]
+    except ServiceError:
+        name = None
+    pages = render_bracket(rows, name)
     await show(cb, pages[0], akb.history_back(tid))
     for extra in pages[1:]:
         await cb.bot.send_message(cb.from_user.id, extra)

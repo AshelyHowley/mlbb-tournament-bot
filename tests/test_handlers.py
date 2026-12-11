@@ -282,8 +282,38 @@ async def test_admin_registration_toggle_idempotent(h, pool):
     await h.press(ADMIN_ID, "theadmin", "adm:reg:set:0")
     await h.press(ADMIN_ID, "theadmin", "adm:reg:set:0")
     assert not await h.svc.reg.is_open()
+    await h.svc.tournaments.set_active_name("Кубок")
     await h.press(ADMIN_ID, "theadmin", "adm:reg:set:1")
     assert await h.svc.reg.is_open()
+
+
+async def test_open_registration_asks_tournament_name_first(h, pool):
+    await h.press(ADMIN_ID, "theadmin", "adm:reg:set:0")
+    await h.press(ADMIN_ID, "theadmin", "adm:reg:set:1")
+    assert not await h.svc.reg.is_open()  # без названия не открывается
+    assert "введите название турнира" in h.last()
+    await h.say(ADMIN_ID, "theadmin", "   ")
+    assert not await h.svc.reg.is_open() and "непустым" in h.last()
+    await h.say(ADMIN_ID, "theadmin", "  Зимний   Кубок  ")
+    assert await h.svc.tournaments.active_name() == "Зимний Кубок"
+    assert await h.svc.reg.is_open()
+    assert "Зимний Кубок" in h.last() and "регистрация открыта" in h.last()
+
+
+async def test_rename_tournament_keeps_registration_state(h, pool):
+    await h.press(ADMIN_ID, "theadmin", "adm:reg:set:0")
+    await h.press(ADMIN_ID, "theadmin", "adm:tname")
+    await h.say(ADMIN_ID, "theadmin", "Летний")
+    assert await h.svc.tournaments.active_name() == "Летний"
+    assert not await h.svc.reg.is_open()
+
+
+async def test_tournament_name_shown_in_bracket(h, pool):
+    from app.services.bracket import render_bracket
+    await h.svc.tournaments.set_active_name("Sun <Strike>")
+    await h.press(ADMIN_ID, "theadmin", "adm:bracket")
+    assert "«Sun &lt;Strike&gt;»" in h.last()
+    assert render_bracket([]) == ["🏆 <b>Турнирная сетка</b>\n\nМатчи пока не созданы."]
 
 
 # ------------------------------------------------------------------ matches via UI

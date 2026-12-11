@@ -7,10 +7,12 @@ from app.utils.text import esc
 _LIMIT = 3500
 
 
-def render_bracket(rows: Sequence) -> list[str]:
-    """HTML text pages (each < Telegram's 4096 limit). Rows must be ordered by stage sort_order."""
+def render_bracket(rows: Sequence, title: str | None = None) -> list[str]:
+    """HTML text pages (each < Telegram's 4096 limit). Rows must be ordered by stage sort_order.
+    title - название турнира, показывается под заголовком."""
+    header = "🏆 <b>Турнирная сетка</b>\n" + (f"«{esc(title)}»\n" if title else "")
     if not rows:
-        return ["🏆 <b>Турнирная сетка</b>\n\nМатчи пока не созданы."]
+        return [header + "\nМатчи пока не созданы."]
     blocks: list[str] = []
     current_stage = None
     for m in rows:
@@ -24,7 +26,7 @@ def render_bracket(rows: Sequence) -> list[str]:
             status = "⏳ Ожидается"
         blocks.append(f"{head}#{m['id']} {esc(m['team_a'])} ⚔️ {esc(m['team_b'])}\n     {status}\n")
     pages: list[str] = []
-    buf = "🏆 <b>Турнирная сетка</b>\n"
+    buf = header
     for b in blocks:
         if len(buf) + len(b) > _LIMIT:
             pages.append(buf)

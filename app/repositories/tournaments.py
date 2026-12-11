@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Optional
 
 
-_SELECT = "SELECT id, status, started_at, completed_at, completed_by, first_place_team_id, second_place_team_id, third_place_team_id, created_at FROM tournaments "
+_SELECT = "SELECT id, name, status, started_at, completed_at, completed_by, first_place_team_id, second_place_team_id, third_place_team_id, created_at FROM tournaments "
 
 
 async def active_id(conn) -> Optional[int]:
@@ -39,6 +39,14 @@ async def finalize(conn, tournament_id: int, status: str, completed_by: int, fir
         """,
         tournament_id, status, completed_by, first, second, third,
     )
+
+
+async def active_name(conn) -> Optional[str]:
+    return await conn.fetchval("SELECT name FROM tournaments WHERE status = 'active'")
+
+
+async def set_active_name(conn, name: str) -> None:
+    await conn.execute("UPDATE tournaments SET name = $1 WHERE status = 'active'", name)
 
 
 async def create_new_active(conn) -> int:

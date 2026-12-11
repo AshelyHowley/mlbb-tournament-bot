@@ -169,6 +169,7 @@ async def test_registration_scoped_to_new_tournament_old_player_can_register_aga
     await teams.create_team(TgUser(10, "cap0010", "Cap"), "Old Team", "captain")
     await add_user(pool, ADMIN.id, ADMIN.username)
     await tour.finalize(ADMIN, force=True)
+    await RegistrationService(pool).set_open(True)  # админ открывает регистрацию нового турнира
     # the same Telegram user_id can captain a brand-new team in the new tournament
     v = await teams.create_team(TgUser(10, "cap0010", "Cap"), "Old Team", "captain")  # even reuse the SAME name
     assert v.name == "Old Team" and v.size == 1
@@ -179,6 +180,7 @@ async def test_solo_registration_scoped_to_new_tournament(pool):
     await reg.register_solo(TgUser(50, "solo0050", "Solo"), "GOLD")
     await add_user(pool, ADMIN.id, ADMIN.username)
     await tour.finalize(ADMIN, force=True)
+    await RegistrationService(pool).set_open(True)  # админ открывает регистрацию нового турнира
     reg2 = await reg.register_solo(TgUser(50, "solo0050", "Solo"), "MID")  # free again in the new tournament
     assert reg2.role == "MID"
 
@@ -190,6 +192,7 @@ async def test_general_broadcast_only_reaches_active_tournament_participants(poo
     await teams.create_team(TgUser(10, "cap0010", "Cap"), "Old Team", "captain")
     await add_user(pool, ADMIN.id, ADMIN.username)
     await tour.finalize(ADMIN, force=True)
+    await RegistrationService(pool).set_open(True)  # админ открывает регистрацию нового турнира
     await teams.create_team(TgUser(20, "cap0020", "Cap2"), "New Team", "captain")
     async with pool.acquire() as c:
         recipients = await bc_repo.recipients(c, "captains")
@@ -202,8 +205,10 @@ async def test_history_lists_completed_tournaments_newest_first(pool):
     await add_user(pool, ADMIN.id, ADMIN.username)
     await _bracket_to_final(pool, adm)
     tid1, _ = await tour.finalize(ADMIN, force=False)
+    await RegistrationService(pool).set_open(True)  # админ открывает регистрацию нового турнира
     await _bracket_to_final(pool, adm)
     tid2, _ = await tour.finalize(ADMIN, force=False)
+    await RegistrationService(pool).set_open(True)  # админ открывает регистрацию нового турнира
     total, page, last, rows = await tour.history_page(0)
     assert total == 2 and [r["id"] for r in rows] == [tid2, tid1]
 
@@ -220,6 +225,7 @@ async def test_history_snapshot_survives_current_team_changes(pool):
     await add_user(pool, ADMIN.id, ADMIN.username)
     champ, second, third = await _bracket_to_final(pool, adm)
     tid, p = await tour.finalize(ADMIN, force=False)
+    await RegistrationService(pool).set_open(True)  # админ открывает регистрацию нового турнира
     teams_before = {t["id"]: t["name"] for t in await tour.teams(tid)}
     # create unrelated new-tournament data
     await make_team(pool, 99, "Unrelated New Team")
@@ -284,3 +290,15 @@ async def test_early_close_does_not_invent_placements(pool):
     async with pool.acquire() as c:
         row = await c.fetchrow("SELECT first_place_team_id, second_place_team_id, third_place_team_id FROM tournaments WHERE id=$1", tid)
     assert row["first_place_team_id"] is None and row["second_place_team_id"] is None and row["third_place_team_id"] is None
+
+
+async def test_finalize_closes_registration_and_new_tournament_has_no_name(pool):
+    from app.services.registration import RegistrationService
+    tour = TournamentService(pool)
+    await tour.set_active_name("Первый")
+    reg = RegistrationService(pool)
+    await reg.set_open(True)
+    old_id, _ = await tour.finalize(ADMIN, force=True)
+    assert not await reg.is_open()
+    assert await tour.active_name() is None
+    assert (await tour.get(old_id))["name"] == "Первый"  # название остаётся в истории

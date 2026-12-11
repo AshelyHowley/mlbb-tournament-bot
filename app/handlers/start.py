@@ -69,7 +69,7 @@ async def cb_bracket(cb: CallbackQuery, svc: Services) -> None:
         await cb.answer()
     except TelegramBadRequest:
         pass  # устаревшее нажатие - сетку всё равно показываем
-    pages = render_bracket(await svc.admin.bracket_rows())
+    pages = render_bracket(await svc.admin.bracket_rows(), await svc.tournaments.active_name())
     png = await active_bracket_png(svc.team.pool)
     # кнопка «назад» - под последним сообщением (под картинкой, если она есть)
     await show(cb, pages[0], back_to_menu() if len(pages) == 1 and png is None else None)

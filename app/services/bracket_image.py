@@ -115,6 +115,11 @@ def render_bracket_image(rows: list[dict], title: str = "Турнир", subtitle
     f, f_t, f_s = _font(11 * S), _font(16 * S, bold=True), _font(10 * S)
     sc = lambda v: int(round(v * S))
 
+    # длинное название турнира на узкой сетке (2-4 команды) уменьшаем, пока не влезет по ширине
+    size = 16
+    while size > 9 and d.textlength(title, font=f_t) > (W - 20) * S:
+        size -= 1
+        f_t = _font(size * S, bold=True)
     d.text((sc(W // 2), sc(14)), title, fill=TXT, font=f_t, anchor="mt")
     d.text((sc(W // 2), sc(36)), subtitle, fill=TXT_DIM, font=f_s, anchor="mt")
 

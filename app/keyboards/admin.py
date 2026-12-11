@@ -88,12 +88,17 @@ def solo_card(uid: int) -> InlineKeyboardMarkup:
     ])
 
 
-def registration(open_: bool) -> InlineKeyboardMarkup:
+def registration(open_: bool, has_name: bool = True) -> InlineKeyboardMarkup:
     if open_:
         btn = B(text="🔒 Закрыть регистрацию", callback_data="adm:reg:set:0")
     else:
         btn = B(text="🔓 Открыть регистрацию", callback_data="adm:reg:set:1")
-    return kb([[btn], [B(text="◀️ Админ-панель", callback_data="adm")]])
+    rename = B(text="✏️ Изменить название" if has_name else "✏️ Ввести название", callback_data="adm:tname")
+    return kb([[btn], [rename], [B(text="◀️ Админ-панель", callback_data="adm")]])
+
+
+def tournament_name_cancel() -> InlineKeyboardMarkup:
+    return kb([[B(text="✖️ Отмена", callback_data="adm:reg")]])
 
 
 # ---- matches ----
@@ -331,8 +336,15 @@ def finish_done() -> InlineKeyboardMarkup:
     return kb([[B(text="📚 Открыть историю", callback_data="hist:0")], [B(text="🏠 Главное меню", callback_data="menu")]])
 
 
+def _history_label(r) -> str:
+    done = r["completed_at"]
+    when = (done[:16].replace("T", " ") if isinstance(done, str) else done.strftime("%d.%m.%Y %H:%M")) if done else "—"
+    name = r.get("name")
+    return f"🏆 {name[:40]} · {when}" if name else f"🏆 {when}"
+
+
 def history_list(rows: Sequence, page: int, last: int) -> InlineKeyboardMarkup:
-    items = [[B(text=f"🏆 {(r['completed_at'][:16].replace('T',' ') if isinstance(r['completed_at'], str) else r['completed_at'].strftime('%d.%m.%Y %H:%M')) if r['completed_at'] else '—'}", callback_data=f"hist:c:{r['id']}")] for r in rows]
+    items = [[B(text=_history_label(r), callback_data=f"hist:c:{r['id']}")] for r in rows]
     return kb(items + [pager("hist", page, last), [B(text="◀️ Админ-панель", callback_data="adm")]])
 
 

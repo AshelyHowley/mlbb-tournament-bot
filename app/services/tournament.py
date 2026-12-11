@@ -10,6 +10,7 @@ from typing import Optional
 
 from app.repositories import games as games_repo
 from app.repositories import matches as matches_repo
+from app.repositories import settings as settings_repo
 from app.repositories import teams as teams_repo
 from app.repositories import tournaments as tournaments_repo
 from app.repositories import users as users_repo
@@ -17,6 +18,18 @@ from app.services.errors import NotFound, TournamentNotReady
 from app.services.registration import TgUser
 
 CONFIRM_WORD = "ЗАВЕРШИТЬ"
+NAME_MAX_LEN = 60
+DEFAULT_TITLE = "Турнир"
+
+
+def clean_name(raw: str) -> str:
+    """Название турнира: одна строка без лишних пробелов. Пустое или слишком длинное - ValueError."""
+    name = " ".join((raw or "").split())
+    if not name:
+        raise ValueError("empty")
+    if len(name) > NAME_MAX_LEN:
+        raise ValueError("too long")
+    return name
 
 
 @dataclass(frozen=True)
@@ -52,6 +65,20 @@ class TournamentService:
     async def active_id(self) -> int:
         async with self.pool.acquire() as conn:
             return await tournaments_repo.active_id(conn)
+
+    async def active_name(self) -> Optional[str]:
+        async with self.pool.acquire() as conn:
+            return await tournaments_repo.active_name(conn)
+
+    async def active_title(self) -> str:
+        """Название для заголовков; у турнира без названия - просто «Турнир»."""
+        return await self.active_name() or DEFAULT_TITLE
+
+    async def set_active_name(self, raw: str) -> str:
+        name = clean_name(raw)
+        async with self.pool.acquire() as conn:
+            await tournaments_repo.set_active_name(conn, name)
+        return name
 
     async def _placements(self, conn, tournament_id: int) -> Placements:
         final = await matches_repo.get_by_stage(conn, tournament_id, "final")
@@ -108,6 +135,8 @@ class TournamentService:
                     conn, row["id"], status, actor.id, placements.first_id, placements.second_id, placements.third_id
                 )
                 await tournaments_repo.create_new_active(conn)
+                # у нового турнира ещё нет названия: регистрацию откроют после того, как его введут
+                await settings_repo.set_(conn, "registration_open", "false")
             return row["id"], placements
 
     # ---- history --------------------------------------------------------------------------------
