@@ -132,9 +132,29 @@ def format_team(view: TeamView, viewer_id: Optional[int] = None, *, title: Optio
         lines.append(f"\nСвободных мест: {view.free}")
     return "\n".join(lines)
 
+async def tournament_block(svc: Services) -> str:
+    """Название, тип боёв, даты, места и награды из анкеты - для главного меню."""
+    from app.services.tournament_setup import BATTLE_TYPES, fmt_local
+    s = await svc.setup.get()
+    if not s.name:
+        return ""
+    tz = svc.cfg.timezone
+    head = f"🌎 «{esc(s.name)}»"
+    if s.battle_type in BATTLE_TYPES:
+        head += f" · {BATTLE_TYPES[s.battle_type]}"
+    lines = [head]
+    if s.complete:
+        lines.append(f"📋 Регистрация: {fmt_local(s.reg_open_at, tz)} – {fmt_local(s.reg_close_at, tz)}")
+        lines.append(f"🚀 Старт: {fmt_local(s.starts_at, tz)}")
+        lines.append(f"👥 Команд: {await svc.setup.team_count()}/{s.team_limit}")
+    if s.rewards:
+        lines.append(f"🏆 Награды: {esc(s.rewards)}")
+    return "\n".join(lines) + "\n\n"
+
+
 async def menu_view(svc: Services, user_id: int):
     reg = await svc.reg.my_registration(user_id)
-    text = "🎮 <b>Турнир Mobile Legends</b>\n\n"
+    text = "🎮 <b>Турнир Mobile Legends</b>\n\n" + await tournament_block(svc)
     if reg is None:
         text += "Вы пока не зарегистрированы. Нажмите «Регистрация»."
         if not await svc.reg.is_open():

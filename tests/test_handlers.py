@@ -279,31 +279,35 @@ def test_roster_render_splits_long_lists():
 
 
 async def test_admin_registration_toggle_idempotent(h, pool):
+    from tests.test_tournament_setup import fill_setup
     await h.press(ADMIN_ID, "theadmin", "adm:reg:set:0")
     await h.press(ADMIN_ID, "theadmin", "adm:reg:set:0")
     assert not await h.svc.reg.is_open()
-    await h.svc.tournaments.set_active_name("Кубок")
+    await fill_setup(h.svc, name="Кубок")
     await h.press(ADMIN_ID, "theadmin", "adm:reg:set:1")
     assert await h.svc.reg.is_open()
 
 
-async def test_open_registration_asks_tournament_name_first(h, pool):
+async def test_open_registration_asks_questionnaire_first(h, pool):
     await h.press(ADMIN_ID, "theadmin", "adm:reg:set:0")
     await h.press(ADMIN_ID, "theadmin", "adm:reg:set:1")
-    assert not await h.svc.reg.is_open()  # без названия не открывается
-    assert "введите название турнира" in h.last()
+    assert not await h.svc.reg.is_open()  # без анкеты не открывается
+    assert "заполните анкету" in h.last() and "Название турнира" in h.last()
     await h.say(ADMIN_ID, "theadmin", "   ")
     assert not await h.svc.reg.is_open() and "непустым" in h.last()
     await h.say(ADMIN_ID, "theadmin", "  Зимний   Кубок  ")
-    assert await h.svc.tournaments.active_name() == "Зимний Кубок"
-    assert await h.svc.reg.is_open()
-    assert "Зимний Кубок" in h.last() and "регистрация открыта" in h.last()
+    assert "Открытие регистрации" in h.last()
+    assert await h.svc.tournaments.active_name() is None  # до «Сохранить» ничего не записано
 
 
 async def test_rename_tournament_keeps_registration_state(h, pool):
+    from tests.test_tournament_setup import fill_setup
+    await fill_setup(h.svc, name="Зимний")
     await h.press(ADMIN_ID, "theadmin", "adm:reg:set:0")
-    await h.press(ADMIN_ID, "theadmin", "adm:tname")
+    await h.press(ADMIN_ID, "theadmin", "adm:tname")  # заполненная анкета открывается превью
+    await h.press(ADMIN_ID, "theadmin", "ts:e:name")
     await h.say(ADMIN_ID, "theadmin", "Летний")
+    await h.press(ADMIN_ID, "theadmin", "ts:save")
     assert await h.svc.tournaments.active_name() == "Летний"
     assert not await h.svc.reg.is_open()
 

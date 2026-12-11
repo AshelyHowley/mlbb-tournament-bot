@@ -25,6 +25,7 @@ from app.services.errors import (
     NotCaptain,
     NotFound,
     RegistrationClosed,
+    TournamentFull,
     TeamFull,
     TeamNameTaken,
     ValidationError,
@@ -147,6 +148,19 @@ class TeamService:
     def __init__(self, pool: object):
         self.pool = pool
 
+    async def free_slots(self, conn=None) -> Optional[int]:
+        """Сколько команд ещё можно зарегистрировать по лимиту анкеты; None - лимита нет."""
+        if conn is None:
+            async with self.pool.acquire() as c:
+                return await self.free_slots(c)
+        row = await conn.fetchrow(
+            "SELECT t.team_limit, (SELECT count(*) FROM teams WHERE tournament_id = t.id) AS n "
+            "  FROM tournaments t WHERE t.status = 'active'"
+        )
+        if row is None or not row["team_limit"]:
+            return None
+        return max(row["team_limit"] - row["n"], 0)
+
     async def _is_open(self, conn) -> bool:
         return (await settings_repo.get(conn, "registration_open", "true")) == "true"
 
@@ -235,6 +249,9 @@ class TeamService:
                                 raise AlreadyRegistered("ℹ️ Вы уже зарегистрированы как соло-игрок.")
                         if await teams_repo.get_by_name_norm(conn, name_norm):
                             raise TeamNameTaken()
+                        if not is_admin and await self.free_slots(conn) == 0:  # админ может сверх лимита
+                            raise TournamentFull(await conn.fetchval(
+                                "SELECT team_limit FROM tournaments WHERE status = 'active'"))
                         is_captain = role == "captain"
                         team_id = await teams_repo.insert_team(
                             conn, name, name_norm, user.id, user.id if is_captain else None,

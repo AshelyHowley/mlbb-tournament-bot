@@ -21,7 +21,7 @@ from app.services.bracket_progress import record_winner, set_third_place, third_
 from app.handlers.common import IsStaff, show, tg_user
 from app.keyboards import admin as akb
 from app.services.errors import ServiceError
-from app.services.tournament import CONFIRM_WORD, NAME_MAX_LEN
+from app.services.tournament import CONFIRM_WORD
 from app.utils.text import esc, fmt_dt, parse_int, person
 
 log = logging.getLogger(__name__)
@@ -442,82 +442,6 @@ async def solo_delete(cb: CallbackQuery, svc: Services) -> None:
     await show(cb, "✅ Соло-игрок снят с регистрации.", akb.to_admin())
 
 
-# ------------------------------------------------------------------ registration switch
-class TournamentName(StatesGroup):
-    waiting = State()   # ждём название турнира текстом
-
-
-async def _reg_screen(target, svc: Services, prefix: str = "") -> None:
-    open_ = await svc.reg.is_open()
-    name = await svc.tournaments.active_name()
-    text = (
-        f"{prefix}🔐 <b>Регистрация</b>\n"
-        f"🏆 Турнир: {f'<b>{esc(name)}</b>' if name else '<i>без названия</i>'}\n"
-        f"Сейчас: {'🔓 открыта' if open_ else '🔒 закрыта'}"
-    )
-    await show(target, text, akb.registration(open_, bool(name)))
-
-
-async def _ask_name(cb: CallbackQuery, state: FSMContext, svc: Services, open_after: bool) -> None:
-    await state.set_state(TournamentName.waiting)
-    await state.update_data(open_after=open_after)
-    current = await svc.tournaments.active_name()
-    text = "✏️ <b>Название турнира</b>\n\n"
-    if open_after:
-        text += "Перед открытием регистрации введите название турнира. Оно будет показано в сетке.\n\n"
-    if current:
-        text += f"Сейчас: <b>{esc(current)}</b>\n\n"
-    text += f"Отправьте название одним сообщением (до {NAME_MAX_LEN} символов)."
-    await show(cb, text, akb.tournament_name_cancel())
-
-
-@router.callback_query(F.data == "adm:reg")
-async def reg_status(cb: CallbackQuery, state: FSMContext, svc: Services) -> None:
-    await cb.answer()
-    await state.clear()
-    await _reg_screen(cb, svc)
-
-
-@router.callback_query(F.data.in_({"adm:reg:set:0", "adm:reg:set:1"}))
-async def reg_set(cb: CallbackQuery, state: FSMContext, svc: Services) -> None:
-    await cb.answer()
-    value = cb.data.endswith(":1")
-    if value and not await svc.tournaments.active_name():
-        await _ask_name(cb, state, svc, open_after=True)  # без названия регистрацию не открываем
-        return
-    await svc.reg.set_open(value)  # explicit value -> idempotent on double click
-    await _reg_screen(cb, svc)
-
-
-@router.callback_query(F.data == "adm:tname")
-async def tname_start(cb: CallbackQuery, state: FSMContext, svc: Services) -> None:
-    await cb.answer()
-    await _ask_name(cb, state, svc, open_after=False)
-
-
-@router.message(TournamentName.waiting, F.text)
-async def tname_got(message: Message, state: FSMContext, svc: Services) -> None:
-    try:
-        name = await svc.tournaments.set_active_name(message.text)
-    except ValueError:
-        await message.answer(
-            f"❌ Название должно быть непустым и не длиннее {NAME_MAX_LEN} символов. Отправьте ещё раз.",
-            reply_markup=akb.tournament_name_cancel(),
-        )
-        return
-    open_after = (await state.get_data()).get("open_after")
-    await state.clear()
-    if open_after:
-        await svc.reg.set_open(True)
-    log.info("tournament name set to %r by %s", name, message.from_user.id)
-    await _reg_screen(message, svc, "✅ Название сохранено" + (", регистрация открыта" if open_after else "") + ".\n\n")
-
-
-@router.message(TournamentName.waiting, ~F.text)
-async def tname_wrong_type(message: Message) -> None:
-    await message.answer("Отправьте название турнира текстом.", reply_markup=akb.tournament_name_cancel())
-
-
 # ------------------------------------------------------------------ finish tournament (archive)
 def _placements_text(p) -> str:
     return (
@@ -587,7 +511,7 @@ async def finish_ok(cb: CallbackQuery, state: FSMContext, svc: Services) -> None
         cb,
         "✅ <b>ТУРНИР ЗАВЕРШЁН</b>\n\nРезультаты сохранены в 📚 История турниров.\n\n" + _placements_text(p) +
         "\n\nСоздан новый турнир.\n👥 Команд: 0\n👤 Соло: 0\n🎮 Матчей: 0\n🏆 Сетка: пустая\n\n"
-        "🔒 Регистрация закрыта. Чтобы открыть её, зайдите в 🔐 Регистрация: бот попросит название нового турнира.",
+        "🔒 Регистрация закрыта. Заполните 📝 анкету нового турнира: дальше бот откроет и закроет регистрацию сам.",
         akb.finish_done(),
     )
     if p.ready:  # a fair final-results send only makes sense when the podium is real

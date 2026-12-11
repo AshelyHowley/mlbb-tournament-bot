@@ -19,6 +19,11 @@ class RegistrationClosed(ServiceError):
         super().__init__("🔒 Регистрация сейчас закрыта.")
 
 
+class TournamentFull(ServiceError):
+    def __init__(self, limit: int):
+        super().__init__(f"🔴 Все места заняты ({limit}/{limit}). Новые команды больше не регистрируются.")
+
+
 class AlreadyRegistered(ServiceError):
     pass
 

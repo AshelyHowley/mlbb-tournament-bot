@@ -98,6 +98,9 @@ async def team_begin(cb: CallbackQuery, state: FSMContext, svc: Services) -> Non
     if reg is not None and reg.has_team and not svc.cfg.is_bot_admin(cb.from_user.id):
         await show(cb, "ℹ️ Вы уже зарегистрировали команду. Откройте «Моя команда».", tkb.my_team_only())
         return
+    if await svc.team.free_slots() == 0 and not svc.cfg.is_bot_admin(cb.from_user.id):
+        await show(cb, "🔴 Все места для команд заняты. Можно зарегистрироваться соло-игроком.", kbs.back_to_menu())
+        return
     await _load_archive(state, svc, cb.from_user.id)
     await state.set_state(RegTeam.name)
     await show(cb, NAME_PROMPT, kbs.nav(back=False))

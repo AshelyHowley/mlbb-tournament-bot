@@ -41,6 +41,7 @@ async def run() -> int:
     bot = build_bot(cfg)
     svc = build_services(cfg, pool, bot)
     backup = None
+    automation = None
     storage = None
     try:
         applied = await migrate(pool)
@@ -76,9 +77,14 @@ async def run() -> int:
                 log.warning("Started with an EMPTY database; offered the admin to restore the pinned backup")
         except Exception:
             log.exception("restore offer failed")
+        from app.services.tournament_setup import RegistrationAutomation
+        automation = RegistrationAutomation(svc.setup, bot, cfg.admin_id, cfg.timezone)
+        automation.start()
         log.info("Auto backup: %s", f"every {cfg.backup_every_hours} h" if cfg.backup_every_hours else "off")
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types(), handle_signals=True)
     finally:
+        if automation is not None:
+            await automation.shutdown()
         if backup is not None:
             await backup.shutdown()  # до закрытия сессии бота: копия уходит через Telegram
         await svc.bc.shutdown()

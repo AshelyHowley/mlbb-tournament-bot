@@ -88,17 +88,42 @@ def solo_card(uid: int) -> InlineKeyboardMarkup:
     ])
 
 
-def registration(open_: bool, has_name: bool = True) -> InlineKeyboardMarkup:
+def registration(open_: bool, complete: bool = True, auto: bool = True) -> InlineKeyboardMarkup:
     if open_:
-        btn = B(text="🔒 Закрыть регистрацию", callback_data="adm:reg:set:0")
+        btn = B(text="🔒 Закрыть регистрацию сейчас", callback_data="adm:reg:set:0")
     else:
-        btn = B(text="🔓 Открыть регистрацию", callback_data="adm:reg:set:1")
-    rename = B(text="✏️ Изменить название" if has_name else "✏️ Ввести название", callback_data="adm:tname")
-    return kb([[btn], [rename], [B(text="◀️ Админ-панель", callback_data="adm")]])
+        btn = B(text="🔓 Открыть регистрацию сейчас", callback_data="adm:reg:set:1")
+    rows = [[btn], [B(text="📝 Анкета турнира", callback_data="ts:start")]]
+    if complete:
+        rows.append([B(text="🤖 Автоматика: включена ✅" if auto else "🤖 Автоматика: выключена ⬜",
+                       callback_data=f"ts:auto:{0 if auto else 1}")])
+    rows.append([B(text="◀️ Админ-панель", callback_data="adm")])
+    return kb(rows)
 
 
-def tournament_name_cancel() -> InlineKeyboardMarkup:
-    return kb([[B(text="✖️ Отмена", callback_data="adm:reg")]])
+SETUP_EDIT_FIELDS = (
+    ("name", "Название"), ("reg_open_at", "Открытие"), ("starts_at", "Старт"), ("reg_close_at", "Закрытие"),
+    ("battle_type", "Тип боёв"), ("format", "Формат"), ("team_limit", "Лимит"), ("rewards", "Награды"),
+    ("tasks", "Задания"), ("hero_bans", "Баны героев"),
+)
+
+
+def setup_preview() -> InlineKeyboardMarkup:
+    btns = [B(text=f"✏️ {title}", callback_data=f"ts:e:{field}") for field, title in SETUP_EDIT_FIELDS]
+    rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]
+    rows.append([B(text="✅ Сохранить", callback_data="ts:save")])
+    rows.append([B(text="✖️ Отмена", callback_data="ts:cancel")])
+    return kb(rows)
+
+
+def setup_step(extra: Sequence[Sequence[B]] = (), *, edit: bool = False, keep: str | None = None) -> InlineKeyboardMarkup:
+    rows = [list(r) for r in extra]
+    if keep:
+        rows.append([B(text=f"✅ Оставить: {keep[:40]}", callback_data="ts:keep")])
+    if edit:
+        rows.append([B(text="◀️ К анкете", callback_data="ts:pv")])
+    rows.append([B(text="✖️ Отмена", callback_data="ts:cancel")])
+    return kb(rows)
 
 
 # ---- matches ----
@@ -333,7 +358,8 @@ def finish_final() -> InlineKeyboardMarkup:
 
 
 def finish_done() -> InlineKeyboardMarkup:
-    return kb([[B(text="📚 Открыть историю", callback_data="hist:0")], [B(text="🏠 Главное меню", callback_data="menu")]])
+    return kb([[B(text="📝 Анкета нового турнира", callback_data="ts:start")],
+               [B(text="📚 Открыть историю", callback_data="hist:0")], [B(text="🏠 Главное меню", callback_data="menu")]])
 
 
 def _history_label(r) -> str:
