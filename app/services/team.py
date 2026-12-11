@@ -154,7 +154,7 @@ class TeamService:
             async with self.pool.acquire() as c:
                 return await self.free_slots(c)
         row = await conn.fetchrow(
-            "SELECT t.team_limit, (SELECT count(*) FROM teams WHERE tournament_id = t.id) AS n "
+            "SELECT t.team_limit, (SELECT count(*) FROM teams WHERE tournament_id = t.id AND waitlisted = 0) AS n "
             "  FROM tournaments t WHERE t.status = 'active'"
         )
         if row is None or not row["team_limit"]:
@@ -222,7 +222,8 @@ class TeamService:
             return InvitePeek("full" if view.size >= MAX_TEAM_SIZE else "ok", view)
 
     # ---- create -----------------------------------------------------------------------------
-    async def create_team(self, user: TgUser, name_raw: str, role: str = "captain", rank: int = 0, position: str = None, *, is_admin: bool = False) -> TeamView:
+    async def create_team(self, user: TgUser, name_raw: str, role: str = "captain", rank: int = 0, position: str = None, *,
+                          is_admin: bool = False, waitlist: bool = False) -> TeamView:
         """role: 'captain' (creator captains and plays), 'member' (creator plays, captain comes later),
         'registrar' (creator only registers, does not play). An ordinary user may register one team; the admin any number."""
         if role not in CREATOR_ROLES:
@@ -249,7 +250,8 @@ class TeamService:
                                 raise AlreadyRegistered("ℹ️ Вы уже зарегистрированы как соло-игрок.")
                         if await teams_repo.get_by_name_norm(conn, name_norm):
                             raise TeamNameTaken()
-                        if not is_admin and await self.free_slots(conn) == 0:  # админ может сверх лимита
+                        full = not is_admin and await self.free_slots(conn) == 0  # админ может сверх лимита
+                        if full and not waitlist:
                             raise TournamentFull(await conn.fetchval(
                                 "SELECT team_limit FROM tournaments WHERE status = 'active'"))
                         is_captain = role == "captain"
@@ -258,6 +260,8 @@ class TeamService:
                             new_invite_token(), None if is_captain else new_invite_token(),
                             creator_position=position,
                         )
+                        if full:  # мест нет: команда встаёт в лист ожидания
+                            await conn.execute("UPDATE teams SET waitlisted = 1, waitlisted_at = datetime('now') WHERE id = $1", team_id)
                         if role != "registrar":
                             await teams_repo.add_member(conn, team_id, user.id, is_captain=is_captain, rank=rank)
                         await log_registration(

@@ -6,7 +6,7 @@ from aiogram import F, Router
 from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton as B, Message
 
 from app.bot.context import Services
 from app.handlers.common import format_solo, menu_view, require_username, show, tg_user
@@ -99,8 +99,25 @@ async def team_begin(cb: CallbackQuery, state: FSMContext, svc: Services) -> Non
         await show(cb, "ℹ️ Вы уже зарегистрировали команду. Откройте «Моя команда».", tkb.my_team_only())
         return
     if await svc.team.free_slots() == 0 and not svc.cfg.is_bot_admin(cb.from_user.id):
-        await show(cb, "🔴 Все места для команд заняты. Можно зарегистрироваться соло-игроком.", kbs.back_to_menu())
+        await show(cb, "🔴 Все места для команд заняты.\n\nМожно встать в <b>лист ожидания</b>: если какая-то команда "
+                       "снимется до начала турнира, ваша займёт её место автоматически (бот напишет). "
+                       "Или зарегистрируйтесь соло-игроком.",
+                   kbs.kb([[B(text="⏳ В лист ожидания", callback_data="reg:team:wait")],
+                       [B(text="◀️ В меню", callback_data="menu")]]))
         return
+    await _start_team(cb, state, svc)
+
+
+@router.callback_query(F.data == "reg:team:wait")
+async def team_begin_wait(cb: CallbackQuery, state: FSMContext, svc: Services) -> None:
+    await cb.answer()
+    if not await _guard(cb, state, svc):
+        return
+    await _start_team(cb, state, svc)
+    await state.update_data(waitlist=True)
+
+
+async def _start_team(cb: CallbackQuery, state: FSMContext, svc: Services) -> None:
     await _load_archive(state, svc, cb.from_user.id)
     await state.set_state(RegTeam.name)
     await show(cb, NAME_PROMPT, kbs.nav(back=False))
@@ -385,6 +402,10 @@ def sub_message(res: SubscriptionResult) -> str:
 
 async def _team_created_screen(cb: CallbackQuery, svc: Services, view, role: str) -> None:
     head = f"✅ <b>Команда создана!</b>\n\n🏆 Команда: <b>{esc(view.name)}</b>\n👥 Участников: {view.size}/{MAX_TEAM_SIZE}\n"
+    pos = await svc.waitlist.position(view.team_id)
+    if pos:
+        head += (f"⏳ Команда в <b>листе ожидания</b> (место в очереди: {pos}). Если кто-то снимется до начала турнира, "
+                 "вы займёте место автоматически — бот напишет.\n")
     if role == "captain":
         link = await svc.invite_link(view.invite_token)
         await show(
@@ -417,7 +438,8 @@ async def _finalize(cb: CallbackQuery, state: FSMContext, svc: Services) -> None
             stars = data.get("stars", 0)
             position = data.get("position")
             view = await svc.team.create_team(user, data["name"], data.get("role", "captain"),
-                                              rank=stars, position=position, is_admin=svc.cfg.is_bot_admin(user.id))
+                                              rank=stars, position=position, is_admin=svc.cfg.is_bot_admin(user.id),
+                                              waitlist=bool(data.get("waitlist")))
         else:
             roles = data.get("roles", [data.get("role", "EXP")])
             role_str = ",".join(roles) if isinstance(roles, list) else roles

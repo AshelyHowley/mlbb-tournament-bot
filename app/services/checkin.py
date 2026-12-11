@@ -79,7 +79,7 @@ def button(team_id: int) -> InlineKeyboardMarkup:
 
 _TEAMS_SQL = (
     "SELECT t.id, t.name, t.captain_id, t.created_by, t.checkin_at, t.checkin_stage "
-    "  FROM teams t WHERE t.tournament_id = (SELECT id FROM tournaments WHERE status = 'active') "
+    "  FROM teams t WHERE t.tournament_id = (SELECT id FROM tournaments WHERE status = 'active') AND t.waitlisted = 0 "
     " ORDER BY t.name_norm, t.id"
 )
 

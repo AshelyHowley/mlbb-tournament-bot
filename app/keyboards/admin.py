@@ -94,7 +94,8 @@ def registration(open_: bool, complete: bool = True, auto: bool = True) -> Inlin
         btn = B(text="🔒 Закрыть регистрацию сейчас", callback_data="adm:reg:set:0")
     else:
         btn = B(text="🔓 Открыть регистрацию сейчас", callback_data="adm:reg:set:1")
-    rows = [[btn], [B(text="📝 Анкета турнира", callback_data="ts:start")]]
+    rows = [[btn], [B(text="📝 Анкета турнира", callback_data="ts:start")],
+            [B(text="⏳ Лист ожидания", callback_data="wl:menu")]]
     if complete:
         rows.append([B(text="🤖 Автоматика: включена ✅" if auto else "🤖 Автоматика: выключена ⬜",
                        callback_data=f"ts:auto:{0 if auto else 1}")])

@@ -205,7 +205,8 @@ class SetupService:
             async with self.pool.acquire() as c:
                 return await self.team_count(c)
         return await conn.fetchval(
-            "SELECT count(*) FROM teams WHERE tournament_id = (SELECT id FROM tournaments WHERE status = 'active')"
+            "SELECT count(*) FROM teams WHERE tournament_id = (SELECT id FROM tournaments WHERE status = 'active') "
+            "AND waitlisted = 0"
         )
 
     async def save(self, new: Setup) -> Setup:

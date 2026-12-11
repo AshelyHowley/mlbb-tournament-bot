@@ -25,6 +25,7 @@ from app.handlers import (
     mvp,
     predictions,
     shop,
+    waitlist,
     contact,
     fallback,
     registration,
@@ -59,6 +60,7 @@ from app.services.mvp import MvpService
 from app.services.coins import CoinService
 from app.services.predictions import PredictionService
 from app.services.shop import ShopService
+from app.services.waitlist import WaitlistService
 
 
 def build_bot(cfg: Config) -> Bot:
@@ -70,13 +72,14 @@ def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
     admin, setup = AdminService(pool), SetupService(pool)
     season = SeasonService(archive_path_for(cfg.database_url), pool, cfg.timezone)
     schedule, coins = ScheduleService(pool, setup), CoinService(pool, cfg.timezone)
+    team = TeamService(pool)
     return Services(
         cfg=cfg,
         reg=RegistrationService(pool),
         admin=admin,
         sub=sub,
         bc=BroadcastService(pool, bot),
-        team=TeamService(pool),
+        team=team,
         bot=bot,
         series=SeriesService(pool, bot),
         tournaments=TournamentService(pool),
@@ -96,6 +99,7 @@ def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
         coins=coins,
         predictions=PredictionService(pool, schedule, coins),
         shop=ShopService(pool, coins, cfg.timezone),
+        waitlist=WaitlistService(pool, team),
     )
 
 
@@ -112,7 +116,7 @@ def build_dispatcher(svc: Services, pool: object, storage: BaseStorage | None = 
     # order matters: deep-link /start (team) before plain /start & menu, admin routers gate themselves
     # (IsStaff, or IsAdmin for deputy management), fallback last
     for r in (
-        reply_menu.router, mvp.router, shop.router, team.router, start.router, reviews.router, checkin.router, schedule.router, results.router, logo.router, profile.router, season_h.router, predictions.router, admin_setup.router, admin_panel.router, admin_notify.router,
+        reply_menu.router, mvp.router, shop.router, team.router, start.router, reviews.router, checkin.router, schedule.router, results.router, logo.router, profile.router, season_h.router, predictions.router, waitlist.router, admin_setup.router, admin_panel.router, admin_notify.router,
         admin_deputies.router, admin_history.router, admin_broadcast.router, admin_checks.router, contact.router, registration.router, fallback.router,
     ):
         dp.include_router(r)

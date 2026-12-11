@@ -93,7 +93,7 @@ class StatsService:
         third_played = any(m["stage_code"] == "third" for m in matches)
         places = {tour["first_place_team_id"]: "1", tour["second_place_team_id"]: "2", tour["third_place_team_id"]: "3"}
         places.pop(None, None)
-        teams = await db.fetch("SELECT id, name FROM teams WHERE tournament_id = $1", tid)
+        teams = await db.fetch("SELECT id, name FROM teams WHERE tournament_id = $1 AND waitlisted = 0", tid)
         rows = []
         for t in teams:
             mine = [m for m in matches if t["id"] in (m["team_a_id"], m["team_b_id"])]

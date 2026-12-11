@@ -680,7 +680,7 @@ async def bracket_new(cb: CallbackQuery, svc: Services) -> None:
     async with svc.team.pool.acquire() as conn:
         teams = await conn.fetch(
             "SELECT id, name FROM teams WHERE tournament_id = (SELECT id FROM tournaments WHERE status = 'active') "
-            "ORDER BY name"
+            "AND waitlisted = 0 ORDER BY name"
         )
     if len(teams) < 2:
         await show(cb, "ℹ️ Нужно минимум 2 команды для сетки.", akb.to_admin())
@@ -731,7 +731,7 @@ async def bracket_random(cb: CallbackQuery, svc: Services) -> None:
 
         # Только команды активного турнира (раньше брались вообще все команды из БД)
         rows = await conn.fetch(
-            "SELECT t.id FROM teams t WHERE t.tournament_id = $1 ORDER BY t.id",
+            "SELECT t.id FROM teams t WHERE t.tournament_id = $1 AND t.waitlisted = 0 ORDER BY t.id",
             tid,
         )
         team_ids = [r["id"] for r in rows]
@@ -764,7 +764,7 @@ async def bracket_pick(cb: CallbackQuery, state: FSMContext, svc: Services) -> N
         async with svc.team.pool.acquire() as conn:
             teams = await conn.fetch(
                 "SELECT id, name FROM teams WHERE tournament_id = (SELECT id FROM tournaments WHERE status = 'active') "
-                "AND id != $1 AND EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = teams.id) ORDER BY name",
+                "AND id != $1 AND waitlisted = 0 AND EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = teams.id) ORDER BY name",
                 tid,
             )
         rows = [[B(text=t["name"][:30], callback_data=f"br:pick:{t['id']}")] for t in teams]
