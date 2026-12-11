@@ -203,7 +203,7 @@ async def test_questionnaire_full_flow_opens_registration(h, pool):
     assert from_db(s.starts_at) == start and from_db(s.reg_close_at) == start - timedelta(hours=24)
     assert await h.svc.reg.is_open()  # открывали кнопкой «Открыть» - после сохранения открыто
     await h.say(5, "player05", "/start")
-    assert "Зимний кубок" in h.last() and "Команд: 0/16" in h.last() and "6000р" in h.last()
+    assert "Зимний кубок" in h.last() and "Зарегистрировано 0/16 команд" in h.last() and "До старта:" in h.last() and "6000р" in h.last()
 
 
 async def test_short_notice_start_closes_at_start(h, pool):

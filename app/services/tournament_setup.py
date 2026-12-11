@@ -234,7 +234,7 @@ class SetupService:
                     new.rules,
                 )
                 if old.starts_at != new.starts_at:  # старт перенесли - чек-ин пойдёт заново по новому времени
-                    await conn.execute("UPDATE tournaments SET checkin_opened = 0, checkin_done = 0 WHERE status = 'active'")
+                    await conn.execute("UPDATE tournaments SET checkin_opened = 0, checkin_done = 0, countdown_stage = 0, live_done = 0 WHERE status = 'active'")
                     await conn.execute(
                         "UPDATE teams SET checkin_stage = 0 WHERE checkin_at IS NULL "
                         "   AND tournament_id = (SELECT id FROM tournaments WHERE status = 'active')"

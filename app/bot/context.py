@@ -31,6 +31,7 @@ from app.services.shop import ShopService
 from app.services.waitlist import WaitlistService
 from app.services.agents import AgentService
 from app.services.hall import HallService
+from app.services.countdown import CountdownService
 
 
 @dataclass
@@ -63,6 +64,7 @@ class Services:
     waitlist: WaitlistService
     agents: AgentService
     hall: HallService
+    countdown: CountdownService
 
     async def invite_link(self, token: str) -> str:
         me = await self.bot.me()  # cached by aiogram after the first call

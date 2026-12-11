@@ -49,6 +49,13 @@ def _agents_job(bot, svc):
     return job
 
 
+def _countdown_job(bot, svc):
+    async def job(now=None):
+        await svc.countdown.remind(bot, now)
+        await svc.countdown.live_post(bot, svc.cfg.chat_id, now)
+    return job
+
+
 def _results_job(bot, svc):
     from app.handlers.results import results_tick
 
@@ -128,7 +135,7 @@ async def run() -> int:
             log.exception("restore offer failed")
         from app.services.tournament_setup import RegistrationAutomation
         automation = RegistrationAutomation(svc.setup, bot, cfg.admin_id, cfg.timezone, checkin=svc.checkin,
-                                            schedule=svc.schedule, jobs=[_results_job(bot, svc), _mvp_job(bot, svc), _predictions_job(bot, svc), _raffle_job(bot, svc), _waitlist_job(bot, svc), _agents_job(bot, svc)])
+                                            schedule=svc.schedule, jobs=[_results_job(bot, svc), _mvp_job(bot, svc), _predictions_job(bot, svc), _raffle_job(bot, svc), _waitlist_job(bot, svc), _agents_job(bot, svc), _countdown_job(bot, svc)])
         automation.start()
         log.info("Auto backup: %s", f"every {cfg.backup_every_hours} h" if cfg.backup_every_hours else "off")
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types(), handle_signals=True)

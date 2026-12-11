@@ -146,7 +146,7 @@ async def tournament_block(svc: Services) -> str:
     if s.complete:
         lines.append(f"📋 Регистрация: {fmt_local(s.reg_open_at, tz)} – {fmt_local(s.reg_close_at, tz)}")
         lines.append(f"🚀 Старт: {fmt_local(s.starts_at, tz)}")
-        lines.append(f"👥 Команд: {await svc.setup.team_count()}/{s.team_limit}")
+        lines += await svc.countdown.progress_lines()
     if s.rewards:
         lines.append(f"🏆 Награды: {esc(s.rewards)}")
     return "\n".join(lines) + "\n\n"
@@ -161,6 +161,9 @@ async def menu_view(svc: Services, user_id: int):
             text += "\n🔒 Регистрация сейчас закрыта."
     else:
         text += "✅ Вы зарегистрированы."
+        mine = await svc.countdown.my_match(user_id)
+        if mine:
+            text += "\n" + mine
     markup = main_menu(svc.cfg, reg, await svc.roles.is_staff(user_id))
     s = await svc.setup.get()
     if s.rules or s.hero_bans:

@@ -66,6 +66,7 @@ from app.services.shop import ShopService
 from app.services.waitlist import WaitlistService
 from app.services.agents import AgentService
 from app.services.hall import HallService
+from app.services.countdown import CountdownService
 
 
 def build_bot(cfg: Config) -> Bot:
@@ -77,10 +78,10 @@ def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
     admin, setup = AdminService(pool), SetupService(pool)
     season = SeasonService(archive_path_for(cfg.database_url), pool, cfg.timezone)
     schedule, coins = ScheduleService(pool, setup), CoinService(pool, cfg.timezone)
-    team = TeamService(pool)
+    team, reg = TeamService(pool), RegistrationService(pool)
     return Services(
         cfg=cfg,
-        reg=RegistrationService(pool),
+        reg=reg,
         admin=admin,
         sub=sub,
         bc=BroadcastService(pool, bot),
@@ -106,6 +107,7 @@ def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
         shop=ShopService(pool, coins, cfg.timezone),
         waitlist=WaitlistService(pool, team),
         agents=AgentService(pool),
+        countdown=CountdownService(pool, setup, schedule, reg, cfg.timezone),
         hall=HallService(archive_path_for(cfg.database_url), pool, cfg.timezone),
     )
 
