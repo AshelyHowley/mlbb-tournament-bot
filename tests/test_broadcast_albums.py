@@ -15,7 +15,7 @@ pytestmark = pytest.mark.db
 
 @pytest.fixture
 def h(pool, monkeypatch):
-    monkeypatch.setattr(admin_broadcast, "ALBUM_WAIT", 0.05)
+    monkeypatch.setattr(admin_broadcast, "ALBUM_WAIT", 0.5)  # с запасом: под нагрузкой 11 частей альбома не успевали за 0.05 с
     hh = Harness(pool)
     yield hh
     assert not hh.errors, [r.getMessage() for r in hh.errors]
