@@ -7,7 +7,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 
 from app.bot.context import Services
-from app.handlers.common import menu_view
+from app.handlers.common import show_menu
 from app.handlers.start import show_bracket, show_hof, show_me
 from app.keyboards import common as kbs
 
@@ -32,5 +32,4 @@ async def reply_button(message: Message, state: FSMContext, svc: Services) -> No
     elif message.text == kbs.BTN_HOF:
         await show_hof(message, svc)
     else:
-        text, markup = await menu_view(svc, uid)
-        await message.answer(text, reply_markup=markup)
+        await show_menu(message, svc, uid)

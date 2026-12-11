@@ -8,7 +8,7 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 from app.bot.context import Services
 from app.keyboards import common as kbs
-from app.handlers.common import format_solo, format_team, menu_view, show
+from app.handlers.common import format_solo, format_team, menu_view, show, show_menu
 from app.keyboards.common import back_to_menu, my_reg_menu
 from app.handlers.team import card_markup
 from app.services.bracket import render_bracket
@@ -28,8 +28,7 @@ async def send_reply_menu(message: Message, svc: Services) -> None:
 async def cmd_start(message: Message, state: FSMContext, svc: Services) -> None:
     await state.clear()
     await send_reply_menu(message, svc)
-    text, markup = await menu_view(svc, message.from_user.id)
-    await message.answer(text, reply_markup=markup)
+    await show_menu(message, svc, message.from_user.id)
 
 
 @router.message(Command("cancel"))
@@ -43,8 +42,7 @@ async def cmd_cancel(message: Message, state: FSMContext, svc: Services) -> None
 async def cb_menu(cb: CallbackQuery, state: FSMContext, svc: Services) -> None:
     await cb.answer()
     await state.clear()
-    text, markup = await menu_view(svc, cb.from_user.id)
-    await show(cb, text, markup)
+    await show_menu(cb, svc, cb.from_user.id)
 
 
 @router.callback_query(F.data == "me")

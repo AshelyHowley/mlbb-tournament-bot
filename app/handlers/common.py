@@ -94,6 +94,42 @@ async def show(event: Union[Message, CallbackQuery], text: str, markup: Optional
         _last_bot_msg[chat_id] = sent.message_id
 
 
+async def banner_id(svc) -> Optional[str]:
+    async with svc.team.pool.acquire() as conn:
+        return await conn.fetchval("SELECT value FROM settings WHERE key = 'banner'") or None
+
+
+async def show_menu(event: Union[Message, CallbackQuery], svc, user_id: int, prefix: str = "") -> None:
+    """Главное меню; если админ загрузил баннер - картинкой с подписью (длинный текст - отдельным сообщением)."""
+    text, markup = await menu_view(svc, user_id)
+    text = prefix + text
+    banner = await banner_id(svc)
+    if not banner:
+        if isinstance(event, CallbackQuery):
+            await show(event, text, markup)
+        else:
+            await event.answer(text, reply_markup=markup)
+        return
+    bot = event.bot
+    chat_id = event.from_user.id if isinstance(event, CallbackQuery) else event.chat.id
+    old = [event.message.message_id] if isinstance(event, CallbackQuery) and event.message else []
+    old += [_last_bot_msg[chat_id]] if chat_id in _last_bot_msg else []
+    for mid in dict.fromkeys(old):
+        try:
+            await bot.delete_message(chat_id, mid)
+        except Exception:
+            pass
+    try:
+        if len(text) <= 1024:
+            sent = await bot.send_photo(chat_id, banner, caption=text, reply_markup=markup)
+        else:
+            await bot.send_photo(chat_id, banner)
+            sent = await bot.send_message(chat_id, text, reply_markup=markup)
+    except TelegramAPIError:  # баннер удалён из Telegram или недоступен - меню без картинки
+        sent = await bot.send_message(chat_id, text, reply_markup=markup)
+    _last_bot_msg[chat_id] = sent.message_id
+
+
 def format_solo(reg: MyRegistration, user_id: int) -> str:
     stars = getattr(reg, "stars", 0) or 0
     stars_line = f"\n⭐ Звёзды: <b>{stars}</b>" if stars else ""
