@@ -24,6 +24,9 @@ router = Router(name="predictions")
 async def predictions_tick(bot: Bot, svc: Services, now: Optional[datetime] = None) -> None:
     for s in await svc.predictions.due_posts(now):
         m = s.match
+        if m["stage_code"] == "final":  # автопост «Матч дня» перед финалом (если включён)
+            from app.handlers.cards import autopost, match_png
+            await autopost(bot, svc, await match_png(svc, s))
         text = (f"🔮 <b>Прогноз на матч</b>\n{esc(m['stage_title'])}: «{esc(m['team_a'])}» — «{esc(m['team_b'])}»\n"
                 f"Начало ≈ {fmt_local(s.at, svc.cfg.timezone)}. Приём прогнозов до начала.\n\n"
                 "Угадали — 10 очков и 10 монет, а за победу андердога (в которого верили немногие) — до 20.")
