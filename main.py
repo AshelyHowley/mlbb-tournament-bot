@@ -55,6 +55,8 @@ async def run() -> int:
             log.warning("%d interrupted result notification(s) marked as 'interrupted'", stale_rn)
         me = await bot.get_me()
         log.info("Bot started as @%s", me.username)
+        from app.bot.commands import setup_commands
+        await setup_commands(bot, cfg.admin_id)
         try:
             offered = await svc.bc.notify_interrupted() + await svc.result_notify.notify_interrupted()
             if offered:
