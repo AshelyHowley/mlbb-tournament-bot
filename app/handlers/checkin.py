@@ -20,6 +20,9 @@ router = Router(name="checkin")
 @router.callback_query(F.data.regexp(r"^ci:ok:\d{1,18}$"))
 async def captain_confirm(cb: CallbackQuery, svc: Services) -> None:
     team_id = parse_int(cb.data.split(":")[2])
+    from app.handlers.support import checkin_gate
+    if not await checkin_gate(cb, svc):
+        return
     try:
         team = await svc.checkin.confirm(team_id, cb.from_user.id)
     except ServiceError as e:

@@ -55,3 +55,19 @@ class GroupActivityMiddleware(BaseMiddleware):
             except Exception:
                 log.exception("group activity tracking failed")
         return await handler(event, data)
+
+
+class GroupCommandMiddleware(BaseMiddleware):
+    """Команды бота внутри групп (всё прочее в группах бот не обрабатывает): /bind_support от сотрудника."""
+
+    async def __call__(self, handler: Callable, event: TelegramObject, data: dict[str, Any]):
+        msg = getattr(event, "message", None)
+        if (msg is not None and msg.chat.type in ("group", "supergroup") and msg.from_user
+                and (msg.text or "").split("@")[0].strip() == "/bind_support"):
+            from app.handlers.support import bind_in_group
+            try:
+                await bind_in_group(msg, data["svc"])
+            except Exception:
+                log.exception("bind_support failed")
+            return None
+        return await handler(event, data)

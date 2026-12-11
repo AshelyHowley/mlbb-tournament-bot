@@ -32,6 +32,7 @@ from app.handlers import (
     banner,
     events as events_h,
     streamer,
+    support,
     contact,
     fallback,
     registration,
@@ -41,7 +42,7 @@ from app.handlers import (
     team,
 )
 from app.middlewares.access import AccessMiddleware
-from app.middlewares.core import GroupActivityMiddleware, UserTrackMiddleware
+from app.middlewares.core import GroupActivityMiddleware, GroupCommandMiddleware, UserTrackMiddleware
 from app.middlewares.throttle import ThrottleMiddleware
 from app.services.admin import AdminService
 from app.services.broadcast import BroadcastService
@@ -72,6 +73,7 @@ from app.services.hall import HallService
 from app.services.countdown import CountdownService
 from app.services.events import EventsService
 from app.services.summary import SummaryService
+from app.services.support import SupportService
 
 
 def build_bot(cfg: Config) -> Bot:
@@ -115,6 +117,7 @@ def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
         countdown=CountdownService(pool, setup, schedule, reg, cfg.timezone),
         events=EventsService(pool, setup, reg),
         summary=SummaryService(pool, archive_path_for(cfg.database_url)),
+        support=SupportService(pool),
         hall=HallService(archive_path_for(cfg.database_url), pool, cfg.timezone),
     )
 
@@ -126,13 +129,14 @@ def build_dispatcher(svc: Services, pool: object, storage: BaseStorage | None = 
     # registered after aiogram's own UserContext/FSM middlewares, so event_from_user is available
     # The access gate goes first: nothing below it (DB tracking, filters, handlers) runs for a denied user.
     dp.update.outer_middleware(GroupActivityMiddleware(svc.shop, svc.cfg))  # до доступа: группы бот только считает
+    dp.update.outer_middleware(GroupCommandMiddleware())  # /bind_support в группе
     dp.update.outer_middleware(AccessMiddleware(svc.cfg))
     dp.update.outer_middleware(ThrottleMiddleware(svc.roles))  # flood limit before any DB write
     dp.update.outer_middleware(UserTrackMiddleware(pool))
     # order matters: deep-link /start (team) before plain /start & menu, admin routers gate themselves
     # (IsStaff, or IsAdmin for deputy management), fallback last
     for r in (
-        reply_menu.router, mvp.router, shop.router, team.router, start.router, reviews.router, checkin.router, schedule.router, results.router, logo.router, profile.router, season_h.router, predictions.router, agents.router, hall.router, cards_h.router, banner.router, events_h.router, streamer.router, waitlist.router, admin_setup.router, admin_panel.router, admin_notify.router,
+        reply_menu.router, mvp.router, shop.router, team.router, start.router, reviews.router, checkin.router, schedule.router, results.router, logo.router, profile.router, season_h.router, predictions.router, agents.router, hall.router, cards_h.router, banner.router, events_h.router, streamer.router, support.router, waitlist.router, admin_setup.router, admin_panel.router, admin_notify.router,
         admin_deputies.router, admin_history.router, admin_broadcast.router, admin_checks.router, contact.router, registration.router, fallback.router,
     ):
         dp.include_router(r)

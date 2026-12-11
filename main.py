@@ -80,6 +80,14 @@ def _streamer_job(bot, svc):
     return job
 
 
+def _support_job(bot, svc):
+    from app.handlers.support import support_tick
+
+    async def job(now=None):
+        await support_tick(bot, svc, now)
+    return job
+
+
 def _results_job(bot, svc):
     from app.handlers.results import results_tick
 
@@ -159,7 +167,7 @@ async def run() -> int:
             log.exception("restore offer failed")
         from app.services.tournament_setup import RegistrationAutomation
         automation = RegistrationAutomation(svc.setup, bot, cfg.admin_id, cfg.timezone, checkin=svc.checkin,
-                                            schedule=svc.schedule, jobs=[_results_job(bot, svc), _mvp_job(bot, svc), _predictions_job(bot, svc), _raffle_job(bot, svc), _waitlist_job(bot, svc), _agents_job(bot, svc), _countdown_job(bot, svc), _events_job(bot, svc), _scheduled_bc_job(bot, svc), _streamer_job(bot, svc)])
+                                            schedule=svc.schedule, jobs=[_results_job(bot, svc), _mvp_job(bot, svc), _predictions_job(bot, svc), _raffle_job(bot, svc), _waitlist_job(bot, svc), _agents_job(bot, svc), _countdown_job(bot, svc), _events_job(bot, svc), _scheduled_bc_job(bot, svc), _streamer_job(bot, svc), _support_job(bot, svc)])
         automation.start()
         log.info("Auto backup: %s", f"every {cfg.backup_every_hours} h" if cfg.backup_every_hours else "off")
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types(), handle_signals=True)
