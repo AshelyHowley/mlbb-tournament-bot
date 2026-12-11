@@ -85,8 +85,8 @@ _TEAMS_SQL = (
 
 
 class CheckinService:
-    def __init__(self, pool: object, setup: SetupService, admin: AdminService):
-        self.pool, self.setup, self.admin = pool, setup, admin
+    def __init__(self, pool: object, setup: SetupService, admin: AdminService, season=None):
+        self.pool, self.setup, self.admin, self.season = pool, setup, admin, season
 
     async def window(self) -> Optional[Window]:
         s = await self.setup.get()
@@ -199,6 +199,8 @@ class CheckinService:
             except ServiceError:
                 continue
             rep.removed.append(t["name"])
+            if self.season is not None:  # неявка: штраф в рейтинге сезона
+                await self.season.penalize([m["user_id"] for m in members], f"неявка: {t['name']}")
             note = f"❌ Команда «{esc(t['name'])}» не прошла чек-ин и снята с турнира."
             for uid in {m["user_id"] for m in members} | ({t["created_by"]} if t["created_by"] else set()):
                 await self._send(bot, uid, note)

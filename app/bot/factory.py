@@ -21,6 +21,7 @@ from app.handlers import (
     results,
     logo,
     profile,
+    season as season_h,
     contact,
     fallback,
     registration,
@@ -50,6 +51,7 @@ from app.services.schedule import ScheduleService
 from app.services.results import ResultsService
 from app.services.logos import LogoService
 from app.services.stats import StatsService
+from app.services.season import SeasonService
 
 
 def build_bot(cfg: Config) -> Bot:
@@ -59,6 +61,7 @@ def build_bot(cfg: Config) -> Bot:
 def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
     sub = SubscriptionService(bot, cfg.channel_id, cfg.chat_id)
     admin, setup = AdminService(pool), SetupService(pool)
+    season = SeasonService(archive_path_for(cfg.database_url), pool, cfg.timezone)
     return Services(
         cfg=cfg,
         reg=RegistrationService(pool),
@@ -75,11 +78,12 @@ def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
         archive=PlayerArchive(archive_path_for(cfg.database_url)),
         check=ParticipantCheckService(pool, bot, sub),
         setup=setup,
-        checkin=CheckinService(pool, setup, admin),
+        checkin=CheckinService(pool, setup, admin, season),
         schedule=ScheduleService(pool, setup),
         results=ResultsService(pool, setup, cfg.timezone),
         logos=LogoService(pool),
         stats=StatsService(archive_path_for(cfg.database_url), pool),
+        season=season,
     )
 
 
@@ -95,7 +99,7 @@ def build_dispatcher(svc: Services, pool: object, storage: BaseStorage | None = 
     # order matters: deep-link /start (team) before plain /start & menu, admin routers gate themselves
     # (IsStaff, or IsAdmin for deputy management), fallback last
     for r in (
-        reply_menu.router, team.router, start.router, reviews.router, checkin.router, schedule.router, results.router, logo.router, profile.router, admin_setup.router, admin_panel.router, admin_notify.router,
+        reply_menu.router, team.router, start.router, reviews.router, checkin.router, schedule.router, results.router, logo.router, profile.router, season_h.router, admin_setup.router, admin_panel.router, admin_notify.router,
         admin_deputies.router, admin_history.router, admin_broadcast.router, admin_checks.router, contact.router, registration.router, fallback.router,
     ):
         dp.include_router(r)

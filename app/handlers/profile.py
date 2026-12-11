@@ -33,7 +33,7 @@ async def profile_text(svc: Services, user) -> str:
                 "   AND t.tournament_id = (SELECT id FROM tournaments WHERE status = 'active')", user.id)
         where = f"команда «{esc(team)}»" if team else ("соло-игрок" if reg.solo or reg.kind == "solo" else "регистратор")
         lines.append(f"Сейчас: {where}" + (f", турнир «{esc(s.name)}»" if s.name else ""))
-    season = await svc.season.player_line(user.id) if hasattr(svc, "season") else None
+    season = await svc.season.player_line(user.id)
     if season:
         lines.append(season)
     lines += ["", "📊 <b>Статистика</b>"]
@@ -49,9 +49,9 @@ async def profile_text(svc: Services, user) -> str:
         f"Серии: {p.series_w} побед / {p.series_l} поражений ({pct(p.series_w, p.series_l)})",
         f"Игры: {p.games_w} / {p.games_l} ({pct(p.games_w, p.games_l)})",
     ]
-    mvp = await svc.mvp.counts(user.id) if hasattr(svc, "mvp") else None
+    mvp = await svc.season.mvp_counts(user.id)
     if mvp:
-        lines.append(mvp)
+        lines.append(f"🏅 MVP матчей: {mvp.get('match', 0)} · MVP турниров: {mvp.get('tournament', 0)}")
     lines += ["", "🕘 <b>Последние турниры</b>"] + [f"• {esc(result_line(r))}" for r in p.recent]
     return "\n".join(lines)
 

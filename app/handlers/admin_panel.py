@@ -533,14 +533,26 @@ async def admin_bracket(cb: CallbackQuery, svc: Services) -> None:
     await cb.answer()
     pages = render_bracket(await svc.admin.bracket_rows(), await svc.tournaments.active_name())
     from aiogram.types import InlineKeyboardMarkup
+    async with svc.team.pool.acquire() as conn:
+        seeded = (await conn.fetchval("SELECT value FROM settings WHERE key = 'seeding'") or "true") == "true"
     rows = [
         [B(text="🏆 Создать сетку", callback_data="br:random"), B(text="✏️ Редактировать", callback_data="br:edit")],
+        [B(text="🎯 Посев по рейтингу: вкл ✅" if seeded else "🎲 Посев по рейтингу: выкл ⬜",
+           callback_data=f"br:seed:{0 if seeded else 1}")],
         [B(text="◀️ Админ-панель", callback_data="adm")],
     ]
     markup = InlineKeyboardMarkup(inline_keyboard=rows)
     await show(cb, pages[0], markup if len(pages) == 1 else None)
     for i, extra in enumerate(pages[1:], 1):
         await cb.bot.send_message(cb.from_user.id, extra, reply_markup=markup if i == len(pages) - 1 else None)
+
+
+@router.callback_query(F.data.in_({"br:seed:0", "br:seed:1"}))
+async def bracket_seeding(cb: CallbackQuery, svc: Services) -> None:
+    async with svc.team.pool.acquire() as conn:
+        await conn.execute("INSERT INTO settings (key, value) VALUES ('seeding', $1) "
+                           "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", "true" if cb.data.endswith(":1") else "false")
+    await admin_bracket(cb, svc)
 
 
 @router.callback_query(F.data.regexp(r"^qb:bracket:(all|captains)$"))
@@ -669,7 +681,7 @@ async def bracket_new(cb: CallbackQuery, svc: Services) -> None:
     if len(teams) < 2:
         await show(cb, "ℹ️ Нужно минимум 2 команды для сетки.", akb.to_admin())
         return
-    rows = [[B(text="🎲 Случайно распределить все", callback_data="br:random")]]
+    rows = [[B(text="🎲 Распределить все (с посевом, если включён)", callback_data="br:random")]]
     rows += [[B(text=t["name"][:30], callback_data=f"br:pick:{t['id']}")] for t in teams]
     rows.append([B(text="◀️ Назад", callback_data="adm:bracket")])
     from aiogram.types import InlineKeyboardMarkup
@@ -724,13 +736,17 @@ async def bracket_random(cb: CallbackQuery, svc: Services) -> None:
             return
 
         seed = secrets.randbits(32)              # сохраняем, чтобы спорную жеребьёвку можно было воспроизвести
-        plan = plan_bracket(team_ids, seed=seed)
+        seeded = (await conn.fetchval("SELECT value FROM settings WHERE key = 'seeding'") or "true") == "true"
+    strengths = await svc.season.team_strengths(team_ids) if seeded else None
+    async with svc.team.pool.acquire() as conn:
+        plan = plan_bracket(team_ids, seed=seed, strengths=strengths)
         async with conn.transaction():           # всё или ничего: без «полусозданной» сетки при ошибке
             await save_plan(conn, tid, plan)
-    log.info("bracket created tournament=%s teams=%s seed=%s", tid, len(team_ids), seed)
+    log.info("bracket created tournament=%s teams=%s seed=%s seeded=%s", tid, len(team_ids), seed, seeded)
 
     png = await _bracket_png(svc)
-    await _send_bracket(cb.bot, cb.from_user.id, png, f"🏆 Сетка создана · seed {seed}")
+    how = "посев по рейтингу сезона" if seeded else "случайно"
+    await _send_bracket(cb.bot, cb.from_user.id, png, f"🏆 Сетка создана ({how}) · seed {seed}")
 
 
 @router.callback_query(F.data.regexp(r"^br:pick:\d+$"))

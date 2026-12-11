@@ -35,7 +35,20 @@ def _bit_reverse_order(count: int) -> list[int]:
     return sorted(range(count), key=lambda i: int(format(i, f"0{bits}b")[::-1], 2))
 
 
-def plan_bracket(team_ids: Sequence[int], seed: int | None = None) -> list[PlannedMatch]:
+def seed_order(size: int) -> list[int]:
+    """Номера посева по позициям сетки: 1 против последнего, 2 и 1 - в разных половинах.
+    size=8 -> [1, 8, 4, 5, 2, 7, 3, 6]."""
+    order = [1]
+    while len(order) < size:
+        m = len(order) * 2 + 1
+        order = [x for s in order for x in (s, m - s)]
+    return order
+
+
+def plan_bracket(team_ids: Sequence[int], seed: int | None = None,
+                 strengths: dict[int, float] | None = None) -> list[PlannedMatch]:
+    """strengths (id команды -> сила по рейтингу сезона) включает посев: сильные разводятся по сетке,
+    bye достаются сильнейшим; равные по силе (и новички с нулём) расставляются случайно."""
     teams = list(dict.fromkeys(team_ids))          # убираем дубли, порядок сохраняем
     n = len(teams)
     if n < 2:
@@ -45,6 +58,8 @@ def plan_bracket(team_ids: Sequence[int], seed: int | None = None) -> list[Plann
 
     rng = random.Random(seed)                      # свой генератор: не трогает глобальный random
     rng.shuffle(teams)
+    if strengths is not None:
+        return _plan_seeded(sorted(teams, key=lambda t: -(strengths.get(t) or 0)))
 
     size = 1 << (n - 1).bit_length()               # ближайшая степень двойки >= n
     rounds = size.bit_length() - 1
@@ -75,6 +90,34 @@ def plan_bracket(team_ids: Sequence[int], seed: int | None = None) -> list[Plann
             m.team_a, m.team_b = next(it), next(it)
 
     return sorted(matches.values(), key=lambda m: (-m.round, m.idx))   # от финала к первому раунду
+
+
+def _plan_seeded(ranked: list[int]) -> list[PlannedMatch]:
+    n = len(ranked)
+    size = 1 << (n - 1).bit_length()
+    rounds = size.bit_length() - 1
+    matches: dict[tuple[int, int], PlannedMatch] = {}
+    for r in range(1, rounds + 1):
+        count = size >> r
+        for i in range(count):
+            nxt = (r + 1, i // 2) if r < rounds else None
+            matches[(r, i)] = PlannedMatch(r, i, _STAGE_BY_MATCHES[count], next=nxt)
+    order = seed_order(size)
+    team_of = lambda s: ranked[s - 1] if s <= n else None  # noqa: E731
+    for p in range(size // 2):
+        a, b = team_of(order[2 * p]), team_of(order[2 * p + 1])
+        if a is None or b is None:                 # bye: сеяная команда сразу во 2-м раунде
+            team = a if a is not None else b
+            nxt = matches[(2, p // 2)]
+            if p % 2 == 0:
+                nxt.team_a = team
+            else:
+                nxt.team_b = team
+            del matches[(1, p)]
+        else:
+            m = matches[(1, p)]
+            m.team_a, m.team_b = a, b
+    return sorted(matches.values(), key=lambda m: (-m.round, m.idx))
 
 
 async def save_plan(conn, tournament_id: int, plan: list[PlannedMatch]) -> dict[tuple[int, int], int]:
