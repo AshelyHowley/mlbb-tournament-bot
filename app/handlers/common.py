@@ -206,6 +206,9 @@ async def menu_view(svc: Services, user_id: int):
         from aiogram.types import InlineKeyboardButton
         markup.inline_keyboard.insert(len(markup.inline_keyboard) - 1 if markup.inline_keyboard else 0,
                                       [InlineKeyboardButton(text="📜 Правила турнира", callback_data="rules:show")])
+    if await svc.roles.is_streamer(user_id):
+        from aiogram.types import InlineKeyboardButton
+        markup.inline_keyboard.insert(0, [InlineKeyboardButton(text="🎥 Стрим", callback_data="st:menu")])
     if reg is not None and await svc.results.pending_for(user_id):  # капитан с незавершённым матчем
         from aiogram.types import InlineKeyboardButton
         markup.inline_keyboard.insert(0, [InlineKeyboardButton(text="🎮 Мой матч", callback_data="mm:show")])

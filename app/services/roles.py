@@ -27,3 +27,21 @@ class RoleService:
             return True
         async with self.pool.acquire() as conn:
             return await deputies_repo.is_active_deputy(conn, user_id)
+
+    # ---- стримеры: только просмотр и уведомления, ничего не меняют ----
+    async def is_streamer(self, user_id: int) -> bool:
+        async with self.pool.acquire() as conn:
+            return bool(await conn.fetchval("SELECT 1 FROM streamers WHERE user_id = $1", user_id))
+
+    async def streamers(self) -> list[int]:
+        async with self.pool.acquire() as conn:
+            return [r["user_id"] for r in await conn.fetch("SELECT user_id FROM streamers ORDER BY added_at")]
+
+    async def add_streamer(self, user_id: int, by: int) -> bool:
+        async with self.pool.acquire() as conn:
+            return await conn.fetchval("INSERT INTO streamers (user_id, added_by) VALUES ($1, $2) "
+                                       "ON CONFLICT DO NOTHING RETURNING user_id", user_id, by) is not None
+
+    async def remove_streamer(self, user_id: int) -> bool:
+        async with self.pool.acquire() as conn:
+            return await conn.fetchval("DELETE FROM streamers WHERE user_id = $1 RETURNING user_id", user_id) is not None

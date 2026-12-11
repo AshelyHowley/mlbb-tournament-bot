@@ -27,7 +27,7 @@ async def _dm(bot: Bot, users, text: str) -> None:
 
 
 async def _streamers(svc: Services) -> list[int]:
-    return await svc.roles.streamers() if hasattr(svc.roles, "streamers") else []
+    return await svc.roles.streamers()
 
 
 def result_line(m: dict) -> str:
