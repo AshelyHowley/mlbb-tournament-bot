@@ -194,5 +194,6 @@ async def stats(cb: CallbackQuery, svc: Services) -> None:
         "",
         f"📅 Начало: {fmt_dt(row['started_at'], svc.cfg.timezone)}",
         f"🏁 Завершение: {fmt_dt(row['completed_at'], svc.cfg.timezone)}",
+        "", await svc.summary.build(tid),
     ]
-    await show(cb, "\n".join(lines), akb.history_back(tid))
+    await show(cb, "\n".join(lines)[:4000], akb.history_back(tid))

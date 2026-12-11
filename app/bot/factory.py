@@ -70,6 +70,7 @@ from app.services.agents import AgentService
 from app.services.hall import HallService
 from app.services.countdown import CountdownService
 from app.services.events import EventsService
+from app.services.summary import SummaryService
 
 
 def build_bot(cfg: Config) -> Bot:
@@ -112,6 +113,7 @@ def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
         agents=AgentService(pool),
         countdown=CountdownService(pool, setup, schedule, reg, cfg.timezone),
         events=EventsService(pool, setup, reg),
+        summary=SummaryService(pool, archive_path_for(cfg.database_url)),
         hall=HallService(archive_path_for(cfg.database_url), pool, cfg.timezone),
     )
 

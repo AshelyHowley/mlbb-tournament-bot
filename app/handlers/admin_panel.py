@@ -515,6 +515,10 @@ async def finish_ok(cb: CallbackQuery, state: FSMContext, svc: Services) -> None
         # staff member's concurrent finalize already archived this exact tournament first.
         await show(cb, e.user_message, akb.to_admin())
         return
+    try:
+        await cb.bot.send_message(cb.from_user.id, await svc.summary.build(tid))
+    except Exception:
+        log.exception("tournament summary failed")
     await show(
         cb,
         "✅ <b>ТУРНИР ЗАВЕРШЁН</b>\n\nРезультаты сохранены в 📚 История турниров.\n\n" + _placements_text(p) +
