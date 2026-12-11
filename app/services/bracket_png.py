@@ -33,9 +33,11 @@ async def active_bracket_png(pool) -> Optional[bytes]:
         rows = [dict(r) for r in await conn.fetch(BRACKET_ROWS_SQL, tid)] if tid else []
     if not any(r["stage"] != "finalist" for r in rows):
         return None
-    key = repr((title, [tuple(r.values()) for r in rows]))
+    from app.services.logos import LogoService
+    logos = await LogoService(pool).active_logos()
+    key = repr((title, [tuple(r.values()) for r in rows], sorted((n, hash(v)) for n, v in logos.items())))
     if _cache["key"] == key:
         return _cache["png"]  # type: ignore[return-value]
-    png = await asyncio.to_thread(render_bracket_image, rows, title)
+    png = await asyncio.to_thread(render_bracket_image, rows, title, "Single Elimination", logos)
     _cache["key"], _cache["png"] = key, png
     return png

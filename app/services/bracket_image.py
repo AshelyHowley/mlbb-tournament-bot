@@ -94,7 +94,25 @@ def _layout(rows: list[dict]):
     return nodes, roots, max(counter[0], 1)
 
 
-def render_bracket_image(rows: list[dict], title: str = "Турнир", subtitle: str = "Single Elimination") -> bytes:
+_icons: dict = {}
+
+
+def _logo_icon(logos, name, size):
+    """Круглый логотип команды (кэш по содержимому) или None."""
+    png = (logos or {}).get(name)
+    if not png:
+        return None
+    key = (hash(png), size)
+    if key not in _icons:
+        from app.services.logos import round_logo
+        if len(_icons) > 256:
+            _icons.clear()
+        _icons[key] = round_logo(png, size)
+    return _icons[key]
+
+
+def render_bracket_image(rows: list[dict], title: str = "Турнир", subtitle: str = "Single Elimination",
+                         logos: dict | None = None) -> bytes:
     rows = list(rows or [])
     champion_row = next((r for r in rows if r.get("stage") == "finalist"), None)
     third_row = next((r for r in rows if r.get("stage") == "third"), None)
@@ -144,7 +162,11 @@ def render_bracket_image(rows: list[dict], title: str = "Турнир", subtitle
         d.rounded_rectangle([sc(x), sc(y), sc(x + SW), sc(y + SH)], sc(4), fill=fill)
         label = name or "—"
         if name:
-            d.ellipse([sc(x + 5), sc(y + 5), sc(x + 17), sc(y + SH - 5)], fill=GOLD if state == "win" else ICON)
+            icon = _logo_icon(logos, name, sc(12))
+            if icon is not None:
+                img.paste(icon, (sc(x + 5), sc(y + (SH - 12) / 2)), icon)
+            else:
+                d.ellipse([sc(x + 5), sc(y + 5), sc(x + 17), sc(y + SH - 5)], fill=GOLD if state == "win" else ICON)
         d.text((sc(x + 23), sc(y + SH / 2)), _fit(label, f, sc(SW - 28)),
                fill=TXT if name and state != "lose" else TXT_DIM, font=f, anchor="lm")
 

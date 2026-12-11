@@ -52,6 +52,7 @@ def team_card(role: str, *, pending: bool, is_creator: bool, can_transfer: bool 
     if role == "captain":
         rows.append([B(text="🔗 Пригласить игрока", callback_data="team:inv")])
         rows.append([B(text="🔄 Управление составом", callback_data="team:mng")])
+        rows.append([B(text="🖼 Логотип команды", callback_data="tl:menu")])
         if can_transfer:
             rows.append([B(text="👑 Передать капитанство", callback_data="team:tr")])
     else:
