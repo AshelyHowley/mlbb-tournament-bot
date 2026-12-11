@@ -30,6 +30,7 @@ from app.handlers import (
     hall,
     cards as cards_h,
     banner,
+    events as events_h,
     contact,
     fallback,
     registration,
@@ -68,6 +69,7 @@ from app.services.waitlist import WaitlistService
 from app.services.agents import AgentService
 from app.services.hall import HallService
 from app.services.countdown import CountdownService
+from app.services.events import EventsService
 
 
 def build_bot(cfg: Config) -> Bot:
@@ -109,6 +111,7 @@ def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
         waitlist=WaitlistService(pool, team),
         agents=AgentService(pool),
         countdown=CountdownService(pool, setup, schedule, reg, cfg.timezone),
+        events=EventsService(pool, setup, reg),
         hall=HallService(archive_path_for(cfg.database_url), pool, cfg.timezone),
     )
 
@@ -126,7 +129,7 @@ def build_dispatcher(svc: Services, pool: object, storage: BaseStorage | None = 
     # order matters: deep-link /start (team) before plain /start & menu, admin routers gate themselves
     # (IsStaff, or IsAdmin for deputy management), fallback last
     for r in (
-        reply_menu.router, mvp.router, shop.router, team.router, start.router, reviews.router, checkin.router, schedule.router, results.router, logo.router, profile.router, season_h.router, predictions.router, agents.router, hall.router, cards_h.router, banner.router, waitlist.router, admin_setup.router, admin_panel.router, admin_notify.router,
+        reply_menu.router, mvp.router, shop.router, team.router, start.router, reviews.router, checkin.router, schedule.router, results.router, logo.router, profile.router, season_h.router, predictions.router, agents.router, hall.router, cards_h.router, banner.router, events_h.router, waitlist.router, admin_setup.router, admin_panel.router, admin_notify.router,
         admin_deputies.router, admin_history.router, admin_broadcast.router, admin_checks.router, contact.router, registration.router, fallback.router,
     ):
         dp.include_router(r)

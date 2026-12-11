@@ -59,8 +59,12 @@ async def profile_text(svc: Services, user) -> str:
 @router.callback_query(F.data == "prof")
 async def profile(cb: CallbackQuery, svc: Services) -> None:
     await cb.answer()
+    on = await svc.events.notify_enabled(cb.from_user.id)
     await show(cb, await profile_text(svc, cb.from_user),
-               kb([[B(text="🕘 Все турниры", callback_data="prof:all")], [B(text="◀️ В меню", callback_data="menu")]]))
+               kb([[B(text="🕘 Все турниры", callback_data="prof:all")],
+                   [B(text="🔔 Оповещения о турнире: вкл" if on else "🔕 Оповещения о турнире: выкл",
+                      callback_data=f"ntf:{0 if on else 1}")],
+                   [B(text="◀️ В меню", callback_data="menu")]]))
 
 
 @router.callback_query(F.data == "prof:all")

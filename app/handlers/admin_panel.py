@@ -542,10 +542,13 @@ async def admin_bracket(cb: CallbackQuery, svc: Services) -> None:
     from aiogram.types import InlineKeyboardMarkup
     async with svc.team.pool.acquire() as conn:
         seeded = (await conn.fetchval("SELECT value FROM settings WHERE key = 'seeding'") or "true") == "true"
+    autopost = await svc.events.autopost_on()
     rows = [
         [B(text="🏆 Создать сетку", callback_data="br:random"), B(text="✏️ Редактировать", callback_data="br:edit")],
         [B(text="🎯 Посев по рейтингу: вкл ✅" if seeded else "🎲 Посев по рейтингу: выкл ⬜",
            callback_data=f"br:seed:{0 if seeded else 1}")],
+        [B(text="📣 Автопост результатов в группу: вкл ✅" if autopost else "📣 Автопост результатов в группу: выкл ⬜",
+           callback_data=f"br:ap:{0 if autopost else 1}")],
         [B(text="◀️ Админ-панель", callback_data="adm")],
     ]
     markup = InlineKeyboardMarkup(inline_keyboard=rows)
@@ -554,11 +557,12 @@ async def admin_bracket(cb: CallbackQuery, svc: Services) -> None:
         await cb.bot.send_message(cb.from_user.id, extra, reply_markup=markup if i == len(pages) - 1 else None)
 
 
-@router.callback_query(F.data.in_({"br:seed:0", "br:seed:1"}))
+@router.callback_query(F.data.regexp(r"^br:(seed|ap):[01]$"))
 async def bracket_seeding(cb: CallbackQuery, svc: Services) -> None:
+    key = "seeding" if cb.data.startswith("br:seed") else "autopost_group"
     async with svc.team.pool.acquire() as conn:
-        await conn.execute("INSERT INTO settings (key, value) VALUES ('seeding', $1) "
-                           "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", "true" if cb.data.endswith(":1") else "false")
+        await conn.execute("INSERT INTO settings (key, value) VALUES ($1, $2) "
+                           "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", key, "true" if cb.data.endswith(":1") else "false")
     await admin_bracket(cb, svc)
 
 
