@@ -16,6 +16,7 @@ from app.handlers import (
     admin_notify,
     admin_panel,
     admin_setup,
+    checkin,
     contact,
     fallback,
     registration,
@@ -40,6 +41,7 @@ from app.services.subscription import SubscriptionService
 from app.services.team import TeamService
 from app.services.tournament import TournamentService
 from app.services.tournament_setup import SetupService
+from app.services.checkin import CheckinService
 
 
 def build_bot(cfg: Config) -> Bot:
@@ -48,10 +50,11 @@ def build_bot(cfg: Config) -> Bot:
 
 def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
     sub = SubscriptionService(bot, cfg.channel_id, cfg.chat_id)
+    admin, setup = AdminService(pool), SetupService(pool)
     return Services(
         cfg=cfg,
         reg=RegistrationService(pool),
-        admin=AdminService(pool),
+        admin=admin,
         sub=sub,
         bc=BroadcastService(pool, bot),
         team=TeamService(pool),
@@ -63,7 +66,8 @@ def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
         roles=RoleService(pool, cfg),
         archive=PlayerArchive(archive_path_for(cfg.database_url)),
         check=ParticipantCheckService(pool, bot, sub),
-        setup=SetupService(pool),
+        setup=setup,
+        checkin=CheckinService(pool, setup, admin),
     )
 
 
@@ -79,7 +83,7 @@ def build_dispatcher(svc: Services, pool: object, storage: BaseStorage | None = 
     # order matters: deep-link /start (team) before plain /start & menu, admin routers gate themselves
     # (IsStaff, or IsAdmin for deputy management), fallback last
     for r in (
-        reply_menu.router, team.router, start.router, reviews.router, admin_setup.router, admin_panel.router, admin_notify.router,
+        reply_menu.router, team.router, start.router, reviews.router, checkin.router, admin_setup.router, admin_panel.router, admin_notify.router,
         admin_deputies.router, admin_history.router, admin_broadcast.router, admin_checks.router, contact.router, registration.router, fallback.router,
     ):
         dp.include_router(r)

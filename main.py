@@ -78,7 +78,7 @@ async def run() -> int:
         except Exception:
             log.exception("restore offer failed")
         from app.services.tournament_setup import RegistrationAutomation
-        automation = RegistrationAutomation(svc.setup, bot, cfg.admin_id, cfg.timezone)
+        automation = RegistrationAutomation(svc.setup, bot, cfg.admin_id, cfg.timezone, checkin=svc.checkin)
         automation.start()
         log.info("Auto backup: %s", f"every {cfg.backup_every_hours} h" if cfg.backup_every_hours else "off")
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types(), handle_signals=True)

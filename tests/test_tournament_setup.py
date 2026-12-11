@@ -18,12 +18,13 @@ pytestmark = pytest.mark.db
 TZ = "Europe/Moscow"
 
 
-async def fill_setup(svc, *, name="Кубок", open_in=timedelta(hours=-1), start_in=timedelta(days=3), limit=16, **extra):
+async def fill_setup(svc, *, name="Кубок", open_in=timedelta(hours=-1), start_in=timedelta(days=3), limit=16,
+                     close_before=timedelta(hours=24), **extra):
     """Сохранить полную анкету через сервис (время относительно текущего момента)."""
     now = utcnow()
     start = now + start_in
     s = Setup(name=name, reg_open_at=to_db(now + open_in), starts_at=to_db(start),
-              reg_close_at=to_db(start - timedelta(hours=24)), battle_type="5x5", format="standard",
+              reg_close_at=to_db(start - close_before), battle_type="5x5", format="standard",
               team_limit=limit, **extra)
     setup = svc.setup if hasattr(svc, "setup") else svc
     async with setup.pool.acquire() as c:  # как после «Завершить турнир»: новый турнир с закрытой регистрацией

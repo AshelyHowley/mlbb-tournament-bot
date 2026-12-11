@@ -15,6 +15,7 @@ def admin_menu(is_main_admin: bool = True) -> InlineKeyboardMarkup:
         [B(text="👥 Команды", callback_data="adm:teams"), B(text="👤 Соло-игроки", callback_data="adm:s:0")],
         [B(text="🏆 Турнирная сетка", callback_data="adm:bracket")],
         [B(text="📢 Рассылка", callback_data="adm:bc"), B(text="🔐 Регистрация", callback_data="adm:reg")],
+        [B(text="✅ Чек-ин", callback_data="ci:menu")],
         [B(text="🔎 Проверка участников", callback_data="chk:menu")],
         [B(text="📋 История регистраций", callback_data="log:reg"), B(text="📜 Логи действий", callback_data="log:act")],
         [B(text="📚 История турниров", callback_data="hist:0"), B(text="🏁 Завершить турнир", callback_data="tf:start")],

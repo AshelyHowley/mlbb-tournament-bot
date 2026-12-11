@@ -228,6 +228,12 @@ class SetupService:
                     name, new.reg_open_at, new.reg_close_at, new.starts_at, new.battle_type, new.format,
                     new.team_limit, new.rewards, new.tasks, new.hero_bans, 1 if reopen else 0, 1 if reclose else 0,
                 )
+                if old.starts_at != new.starts_at:  # старт перенесли - чек-ин пойдёт заново по новому времени
+                    await conn.execute("UPDATE tournaments SET checkin_opened = 0, checkin_done = 0 WHERE status = 'active'")
+                    await conn.execute(
+                        "UPDATE teams SET checkin_stage = 0 WHERE checkin_at IS NULL "
+                        "   AND tournament_id = (SELECT id FROM tournaments WHERE status = 'active')"
+                    )
                 return await self.get(conn)
 
     async def set_auto(self, enabled: bool) -> None:
@@ -278,16 +284,19 @@ def with_start(s: Setup, starts_at: str) -> Setup:
 
 
 class RegistrationAutomation:
-    """Фоновая проверка анкеты раз в `interval` секунд; об автодействиях пишет главному админу."""
+    """Фоновая проверка раз в `interval` секунд: регистрация по анкете и чек-ин; пишет главному админу."""
 
-    def __init__(self, setup: SetupService, bot: Bot, admin_id: int, tz: str, interval: float = 30.0):
+    def __init__(self, setup: SetupService, bot: Bot, admin_id: int, tz: str, interval: float = 30.0, checkin=None):
         self.setup, self.bot, self.admin_id, self.tz, self.interval = setup, bot, admin_id, tz, interval
+        self.checkin = checkin  # CheckinService: идёт тем же шагом, что и регистрация
         self._task: Optional[asyncio.Task] = None
 
     async def run_once(self, now: Optional[datetime] = None) -> Optional[str]:
         action = await self.setup.tick(now)
         if action:
             await self._report(action)
+        if self.checkin is not None:
+            await self.checkin.tick(self.bot, self.admin_id, self.tz, now)
         return action
 
     async def _report(self, action: str) -> None:
