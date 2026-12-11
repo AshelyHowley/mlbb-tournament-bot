@@ -502,6 +502,7 @@ async def finish_ok(cb: CallbackQuery, state: FSMContext, svc: Services) -> None
     await state.clear()
     try:
         tid, p = await svc.tournaments.finalize(tg_user(cb), force=bool(data.get("force")))
+        await svc.stats.record_tournament(tid)  # итоги игроков - в архив (профиль, рейтинг сезона)
     except ServiceError as e:
         # covers TournamentNotReady (podium incomplete) and the rare NotFound race where another
         # staff member's concurrent finalize already archived this exact tournament first.

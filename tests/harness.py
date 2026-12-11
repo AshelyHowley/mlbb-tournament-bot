@@ -48,6 +48,7 @@ from app.handlers import (
     schedule,
     results,
     logo,
+    profile,
     admin_notify,
     admin_panel,
     contact,
@@ -133,7 +134,9 @@ class Harness:
         self.svc.check.interval = 0
         # never touch the real player_archive.db from tests
         self.svc.archive = PlayerArchive(str(Path(tempfile.mkdtemp()) / "player_archive.db"))
-        for r in (reply_menu, reviews, start, team, checkin, schedule, results, logo, admin_setup, admin_panel, admin_matches, admin_notify, admin_deputies, admin_history, admin_broadcast, admin_checks, contact, registration, fallback):
+        from app.services.stats import StatsService
+        self.svc.stats = StatsService(self.svc.archive.path, pool)
+        for r in (reply_menu, reviews, start, team, checkin, schedule, results, logo, profile, admin_setup, admin_panel, admin_matches, admin_notify, admin_deputies, admin_history, admin_broadcast, admin_checks, contact, registration, fallback):
             r.router._parent_router = None  # module-level routers are reused across per-test dispatchers
         self.dp = build_dispatcher(self.svc, pool, storage)
         self._uid = 0
