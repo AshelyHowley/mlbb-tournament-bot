@@ -7,7 +7,7 @@ from typing import Optional
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton as B, Message
 
 from app.bot.context import Services
 from app.handlers.common import IsStaff, show
@@ -31,13 +31,78 @@ ALBUM_WAIT = 1.0  # seconds to collect every part of an album (Telegram sends th
 class Broadcast(StatesGroup):
     content = State()
     confirm = State()
+    when = State()
 
 
 @router.callback_query(F.data == "adm:bc")
-async def bc_start(cb: CallbackQuery, state: FSMContext) -> None:
+async def bc_start(cb: CallbackQuery, state: FSMContext, svc: Services) -> None:
     await cb.answer()
     await state.clear()
-    await show(cb, "📢 <b>Рассылка</b>\nКому отправить?", akb.bc_audience())
+    await show(cb, "📢 <b>Рассылка</b>\nКому отправить?" + await _scheduled_text(svc), await _audience_kb(svc))
+
+
+async def _scheduled_text(svc: Services) -> str:
+    rows = await svc.bc.scheduled()
+    if not rows:
+        return ""
+    from app.services.tournament_setup import fmt_local
+    lines = ["", "", "⏰ <b>Запланировано:</b>"]
+    lines += [f"#{r['id']} — {fmt_local(r['scheduled_at'], svc.cfg.timezone)}, {esc(AUDIENCES.get(r['audience'], r['audience']))}: "
+              f"{esc((r['text'] or TYPE_TITLES.get(r['content_type'], ''))[:40])}" for r in rows]
+    return "\n".join(lines)
+
+
+async def _audience_kb(svc: Services):
+    markup = akb.bc_audience()
+    for r in await svc.bc.scheduled():
+        markup.inline_keyboard.insert(len(markup.inline_keyboard) - 1,
+                                      [B(text=f"❌ Отменить отложенную #{r['id']}", callback_data=f"bc:unsched:{r['id']}")])
+    return markup
+
+
+@router.callback_query(F.data.regexp(r"^bc:unsched:\d{1,18}$"))
+async def bc_unschedule(cb: CallbackQuery, state: FSMContext, svc: Services) -> None:
+    ok = await svc.bc.cancel(parse_int(cb.data.split(":")[2]))
+    await cb.answer("Отменена" if ok else "Уже отправлена или отменена")
+    await bc_start(cb, state, svc)
+
+
+@router.callback_query(Broadcast.confirm, F.data.regexp(r"^bc:later:\d{1,18}$"))
+async def bc_later(cb: CallbackQuery, state: FSMContext, svc: Services) -> None:
+    await cb.answer()
+    await state.set_state(Broadcast.when)
+    await show(cb, "⏰ Когда отправить? Напишите дату и время по Москве: <code>20.12 18:00</code>",
+               akb.bc_cancel())
+
+
+@router.message(Broadcast.when, F.text)
+async def bc_when(message: Message, state: FSMContext, svc: Services) -> None:
+    from app.services.tournament_setup import fmt_local, parse_local, utcnow
+    try:
+        when = parse_local(message.text.strip(), svc.cfg.timezone)
+    except ValueError:
+        await message.answer("❌ Не понял время. Пример: <code>20.12 18:00</code>", reply_markup=akb.bc_cancel())
+        return
+    if when <= utcnow():
+        await message.answer("❌ Это время уже прошло. Укажите будущее.", reply_markup=akb.bc_cancel())
+        return
+    bid = (await state.get_data()).get("bid")
+    if not bid or not await svc.bc.schedule(bid, message.from_user.id, when):
+        await state.clear()
+        await message.answer("ℹ️ Черновик не найден — начните рассылку заново.", reply_markup=akb.admin_menu())
+        return
+    await state.clear()
+    await message.answer(f"⏰ Рассылка #{bid} запланирована на <b>{fmt_local(when, svc.cfg.timezone)}</b>. "
+                         "Получатели определятся в момент отправки. Отменить — в «📢 Рассылка».",
+                         reply_markup=akb.admin_menu(svc.cfg.is_bot_admin(message.from_user.id)))
+
+
+async def scheduled_tick(bot, svc: Services, now=None) -> None:
+    for bid, admin_id, total in await svc.bc.run_due(now):
+        try:
+            await bot.send_message(admin_id, f"⏰ Отложенная рассылка #{bid} запущена. Получателей: <b>{total}</b>.")
+        except Exception:
+            pass
 
 
 @router.callback_query(F.data.regexp(r"^bc:aud:(captains|solo|all)$"))

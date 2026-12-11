@@ -220,7 +220,7 @@ def bc_cancel() -> InlineKeyboardMarkup:
 
 def bc_confirm(bid: int) -> InlineKeyboardMarkup:
     return kb([
-        [B(text="📤 Отправить", callback_data=f"bc:send:{bid}")],
+        [B(text="📤 Отправить", callback_data=f"bc:send:{bid}"), B(text="⏰ Отложить", callback_data=f"bc:later:{bid}")],
         [B(text="✏️ Изменить", callback_data=f"bc:edit:{bid}"), B(text="❌ Отмена", callback_data=f"bc:cancel:{bid}")],
     ])
 

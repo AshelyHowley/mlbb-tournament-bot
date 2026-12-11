@@ -110,3 +110,18 @@ async def recipients(conn, audience: str, exclude: Optional[int] = None) -> list
            "WHERE COALESCE(u.is_blocked, 0) = 0 AND r.uid IS NOT NULL AND r.uid IS NOT $1 ORDER BY r.uid")
     rows = await conn.fetch(sql, exclude)
     return [r["uid"] for r in rows]
+
+
+async def schedule(conn, bid: int, admin_id: int, when: str) -> bool:
+    return (await conn.execute("UPDATE broadcasts SET scheduled_at=$3 WHERE id=$1 AND admin_id=$2 AND status='draft'",
+                               bid, admin_id, when)) == "UPDATE 1"
+
+
+async def scheduled(conn) -> list:
+    return await conn.fetch("SELECT id, admin_id, audience, content_type, text, scheduled_at FROM broadcasts "
+                            "WHERE status='draft' AND scheduled_at IS NOT NULL ORDER BY scheduled_at")
+
+
+async def due(conn, now: str) -> list:
+    return await conn.fetch("SELECT id, admin_id FROM broadcasts WHERE status='draft' AND scheduled_at IS NOT NULL "
+                            "AND scheduled_at <= $1 ORDER BY scheduled_at", now)

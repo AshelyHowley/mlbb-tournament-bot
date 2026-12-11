@@ -188,6 +188,28 @@ class BroadcastService:
             count = len(await bc_repo.recipients(conn, audience, exclude=admin_id))
         return bid, count
 
+    async def schedule(self, bid: int, admin_id: int, when) -> bool:
+        from app.services.tournament_setup import to_db
+        async with self.pool.acquire() as conn:
+            return await bc_repo.schedule(conn, bid, admin_id, to_db(when))
+
+    async def scheduled(self) -> list:
+        async with self.pool.acquire() as conn:
+            return await bc_repo.scheduled(conn)
+
+    async def run_due(self, now=None) -> list[tuple[int, int, int]]:
+        """Запустить отложенные рассылки, время которых пришло: [(id, admin_id, получателей)]."""
+        from app.services.tournament_setup import to_db, utcnow
+        async with self.pool.acquire() as conn:
+            rows = await bc_repo.due(conn, to_db(now or utcnow()))
+        out = []
+        for r in rows:
+            try:
+                out.append((r["id"], r["admin_id"], await self.start(r["id"], r["admin_id"])))
+            except Exception:
+                log.exception("scheduled broadcast %s failed to start", r["id"])
+        return out
+
     async def get(self, bid: int):
         async with self.pool.acquire() as conn:
             row = await bc_repo.get(conn, bid)
