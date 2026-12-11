@@ -73,7 +73,7 @@ def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
         setup=setup,
         checkin=CheckinService(pool, setup, admin),
         schedule=ScheduleService(pool, setup),
-        results=ResultsService(pool, setup),
+        results=ResultsService(pool, setup, cfg.timezone),
     )
 
 

@@ -221,13 +221,78 @@ async def admin_resolve(cb: CallbackQuery, svc: Services) -> None:
     await announce_result(cb.bot, svc, o, " (решение администратора)")
 
 
+# ------------------------------------------------------------------ no-show: technical defeat by timer
+@router.callback_query(F.data.regexp(r"^ns:claim:\d{1,18}$"))
+async def noshow_claim(cb: CallbackQuery, svc: Services) -> None:
+    mid = parse_int(cb.data.split(":")[2])
+    slot = next((s for s in await svc.schedule.slots() if s.match["id"] == mid), None)
+    try:
+        o = await svc.results.claim_noshow(mid, cb.from_user.id, slot.at if slot else None)
+    except ServiceError as e:
+        await cb.answer(_plain(e.user_message), show_alert=True)
+        return
+    await cb.answer()
+    m, rid = o.match, o.report["id"]
+    opp_cap = m["cap_b"] if o.report["winner_id"] == m["team_a_id"] else m["cap_a"]
+    log.info("no-show claimed for match %s by %s", mid, cb.from_user.id)
+    await cb.bot.send_message(cb.from_user.id, f"⏳ Запущен отсчёт 2 минуты. Если «{esc(o.loser)}» не отзовутся и "
+                                               "администратор не вмешается, вам засчитают техническую победу.")
+    await _send(cb.bot, opp_cap, f"🚫 <b>«{esc(o.winner)}» сообщают, что вы не пришли в лобби</b> "
+                                 f"({esc(m['stage_title'])}).\n\nЧерез 2 минуты вам засчитают техническое поражение. "
+                                 "Если вы на месте — нажмите кнопку.",
+                kb([[B(text="🙋 Мы здесь!", callback_data=f"ns:here:{rid}")]]))
+    await _send(cb.bot, svc.cfg.admin_id,
+                f"🚫 Неявка: «{esc(o.winner)}» заявляют, что «{esc(o.loser)}» не пришли ({esc(m['stage_title'])}). "
+                "Через 2 минуты — техническая победа.",
+                kb([[B(text="✖️ Отменить", callback_data=f"ns:adm:cancel:{rid}"),
+                     B(text="✅ Засчитать сейчас", callback_data=f"ns:adm:force:{rid}")]]))
+
+
+@router.callback_query(F.data.regexp(r"^ns:here:\d{1,18}$"))
+async def noshow_here(cb: CallbackQuery, svc: Services) -> None:
+    try:
+        o = await svc.results.cancel_noshow(parse_int(cb.data.split(":")[2]), cb.from_user.id)
+    except ServiceError as e:
+        await cb.answer(_plain(e.user_message), show_alert=True)
+        return
+    await cb.answer("Отсчёт остановлен")
+    await cb.bot.send_message(cb.from_user.id, "✅ Отсчёт остановлен. Зайдите в лобби к сопернику.")
+    await _send(cb.bot, o.report["reporter_id"], f"🙋 «{esc(o.loser)}» на месте — отсчёт остановлен. Играйте матч.")
+    await _send(cb.bot, svc.cfg.admin_id, f"🙋 «{esc(o.loser)}» отозвались: техническая победа «{esc(o.winner)}» отменена.")
+
+
+@router.callback_query(F.data.regexp(r"^ns:adm:(cancel|force):\d{1,18}$"), IsStaff())
+async def noshow_admin(cb: CallbackQuery, svc: Services) -> None:
+    _, _, action, rid = cb.data.split(":")
+    try:
+        if action == "cancel":
+            o = await svc.results.cancel_noshow(parse_int(rid), None)
+        else:
+            o = await svc.results.force_noshow(parse_int(rid), cb.from_user.id)
+    except ServiceError as e:
+        await cb.answer(_plain(e.user_message), show_alert=True)
+        return
+    await cb.answer("Готово")
+    if action == "cancel":
+        await cb.bot.send_message(cb.from_user.id, "✖️ Техническая победа отменена.")
+        await _send(cb.bot, o.report["reporter_id"], "✖️ Администратор отменил техническую победу. Свяжитесь с ним.")
+        return
+    await cb.bot.send_message(cb.from_user.id, f"✅ Техническая победа «{esc(o.winner)}» засчитана.")
+    await announce_result(cb.bot, svc, o, " (техническое поражение: соперник не явился)")
+
+
 # ------------------------------------------------------------------ automation: silence = consent
 async def results_tick(bot: Bot, svc: Services, now=None) -> int:
     """Засчитать результаты без ответа соперника за 5 минут; админу - уведомление со скриншотом."""
     done = await svc.results.expire(now)
     for o in done:
-        await announce_result(bot, svc, o, " (соперник не ответил за 5 минут)")
         m = o.match
+        if o.status == "techwin":
+            await announce_result(bot, svc, o, " (техническое поражение: соперник не явился)")
+            await _send(bot, svc.cfg.admin_id, f"🤖 Техническая победа «{esc(o.winner)}»: «{esc(o.loser)}» не явились "
+                                                f"({esc(m['stage_title'])}).")
+            continue
+        await announce_result(bot, svc, o, " (соперник не ответил за 5 минут)")
         await _send(bot, svc.cfg.admin_id,
                     f"🤖 Засчитано без подтверждения: {esc(m['stage_title'])} — «{esc(o.winner)}» "
                     f"{_score(o)} «{esc(o.loser)}». Если что-то не так, исправьте в редакторе сетки.",

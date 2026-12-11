@@ -59,6 +59,7 @@ def lobby_button(match_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🎮 Отправить ID лобби", callback_data=f"lb:send:{match_id}")],
         [InlineKeyboardButton(text="🏆 Мы выиграли", callback_data=f"rs:win:{match_id}")],
+        [InlineKeyboardButton(text="🚫 Соперник не явился", callback_data=f"ns:claim:{match_id}")],
     ])
 
 

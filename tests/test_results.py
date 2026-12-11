@@ -155,3 +155,47 @@ async def test_my_match_button_for_captain(h, pool):
     assert "🎮 Мой матч" in h.buttons()
     await h.press(m["a"], u(m["a"]), "mm:show")
     assert "Мой матч" in h.last() and "Примерно в" in h.last()
+
+
+# ------------------------------------------------------------------ no-show (technical defeat)
+async def _late(h, pool, minutes=11):
+    """Сдвинуть старт так, чтобы матч первого раунда начался `minutes` минут назад."""
+    from app.services.tournament_setup import to_db
+    async with pool.acquire() as c:
+        await c.execute("UPDATE tournaments SET starts_at=$1 WHERE status='active'",
+                        to_db(utcnow() - timedelta(minutes=minutes)))
+
+
+async def test_noshow_countdown_gives_tech_win(h, pool):
+    await setup_bracket(h, pool)
+    m = await match(pool)
+    await h.press(m["a"], u(m["a"]), f"ns:claim:{m['id']}")  # матч ещё не начался
+    assert any("10 минут" in (a.text or "") for a in h.answers())
+    await _late(h, pool)
+    await h.press(m["a"], u(m["a"]), f"ns:claim:{m['id']}")
+    assert any("Мы здесь" in str(getattr(r, "reply_markup", "")) for r in h.tg.requests if getattr(r, "chat_id", None) == m["b"])
+    assert any("Неявка" in t for t in sent_to(h, ADMIN_ID))
+    assert await results_tick(h.bot, h.svc, utcnow() + timedelta(minutes=1)) == 0
+    assert await results_tick(h.bot, h.svc, utcnow() + timedelta(minutes=2, seconds=1)) == 1
+    assert await state_of(pool, m["id"]) == ("finished", m["team_a_id"], [m["team_a_id"]], "techwin")
+    assert any("техническое поражение" in t for t in sent_to(h, m["b"]))
+
+
+async def test_noshow_cancelled_by_opponent_or_admin(h, pool):
+    await setup_bracket(h, pool)
+    m = await match(pool)
+    await _late(h, pool)
+    await h.press(m["a"], u(m["a"]), f"ns:claim:{m['id']}")
+    async with pool.acquire() as c:
+        rid = await c.fetchval("SELECT id FROM match_reports WHERE match_id=$1", m["id"])
+    await h.press(m["a"], u(m["a"]), f"ns:here:{rid}")  # заявитель не может отменить за соперника
+    assert (await state_of(pool, m["id"]))[3] == "noshow"
+    await h.press(m["b"], u(m["b"]), f"ns:here:{rid}")
+    assert (await state_of(pool, m["id"]))[3] == "cancelled"
+    assert await results_tick(h.bot, h.svc, utcnow() + timedelta(minutes=3)) == 0
+    # второй раз - админ засчитывает сразу
+    await h.press(m["a"], u(m["a"]), f"ns:claim:{m['id']}")
+    async with pool.acquire() as c:
+        rid = await c.fetchval("SELECT max(id) FROM match_reports WHERE match_id=$1", m["id"])
+    await h.press(ADMIN_ID, "theadmin", f"ns:adm:force:{rid}")
+    assert (await state_of(pool, m["id"]))[0] == "finished"
