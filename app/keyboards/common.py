@@ -23,7 +23,7 @@ def main_menu(cfg: Config, reg: Optional[MyRegistration], is_admin: bool) -> Inl
             rows.append([B(text="👥 Моя команда", callback_data="team")])
     rows.append([B(text="🏆 Турнирная сетка", callback_data="bracket"), B(text="📊 Мой профиль", callback_data="prof")])
     rows.append([B(text="🏆 Рейтинг сезона", callback_data="season"), B(text="⭐ Отзывы", callback_data="reviews")])
-    rows.append([B(text="🏅 Зал славы", callback_data="hof")])
+    rows.append([B(text="🏅 Зал славы", callback_data="hof"), B(text="💰 Монеты и прогнозы", callback_data="coins")])
     rows.append([B(text="📢 Канал", url=cfg.channel_url), B(text="💬 Чат", url=cfg.chat_url)])
     if is_admin:
         rows.append([B(text="🛠 Админ-панель", callback_data="adm")])

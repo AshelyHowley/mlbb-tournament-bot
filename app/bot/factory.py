@@ -23,6 +23,8 @@ from app.handlers import (
     profile,
     season as season_h,
     mvp,
+    predictions,
+    shop,
     contact,
     fallback,
     registration,
@@ -32,7 +34,7 @@ from app.handlers import (
     team,
 )
 from app.middlewares.access import AccessMiddleware
-from app.middlewares.core import UserTrackMiddleware
+from app.middlewares.core import GroupActivityMiddleware, UserTrackMiddleware
 from app.middlewares.throttle import ThrottleMiddleware
 from app.services.admin import AdminService
 from app.services.broadcast import BroadcastService
@@ -54,6 +56,9 @@ from app.services.logos import LogoService
 from app.services.stats import StatsService
 from app.services.season import SeasonService
 from app.services.mvp import MvpService
+from app.services.coins import CoinService
+from app.services.predictions import PredictionService
+from app.services.shop import ShopService
 
 
 def build_bot(cfg: Config) -> Bot:
@@ -64,6 +69,7 @@ def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
     sub = SubscriptionService(bot, cfg.channel_id, cfg.chat_id)
     admin, setup = AdminService(pool), SetupService(pool)
     season = SeasonService(archive_path_for(cfg.database_url), pool, cfg.timezone)
+    schedule, coins = ScheduleService(pool, setup), CoinService(pool, cfg.timezone)
     return Services(
         cfg=cfg,
         reg=RegistrationService(pool),
@@ -81,12 +87,15 @@ def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
         check=ParticipantCheckService(pool, bot, sub),
         setup=setup,
         checkin=CheckinService(pool, setup, admin, season),
-        schedule=ScheduleService(pool, setup),
+        schedule=schedule,
         results=ResultsService(pool, setup, cfg.timezone),
         logos=LogoService(pool),
         stats=StatsService(archive_path_for(cfg.database_url), pool),
         season=season,
         mvp=MvpService(pool, season),
+        coins=coins,
+        predictions=PredictionService(pool, schedule, coins),
+        shop=ShopService(pool, coins, cfg.timezone),
     )
 
 
@@ -96,13 +105,14 @@ def build_dispatcher(svc: Services, pool: object, storage: BaseStorage | None = 
     dp = Dispatcher(storage=storage or MemoryStorage(), events_isolation=SimpleEventIsolation(), svc=svc)
     # registered after aiogram's own UserContext/FSM middlewares, so event_from_user is available
     # The access gate goes first: nothing below it (DB tracking, filters, handlers) runs for a denied user.
+    dp.update.outer_middleware(GroupActivityMiddleware(svc.shop, svc.cfg))  # до доступа: группы бот только считает
     dp.update.outer_middleware(AccessMiddleware(svc.cfg))
     dp.update.outer_middleware(ThrottleMiddleware(svc.roles))  # flood limit before any DB write
     dp.update.outer_middleware(UserTrackMiddleware(pool))
     # order matters: deep-link /start (team) before plain /start & menu, admin routers gate themselves
     # (IsStaff, or IsAdmin for deputy management), fallback last
     for r in (
-        reply_menu.router, mvp.router, team.router, start.router, reviews.router, checkin.router, schedule.router, results.router, logo.router, profile.router, season_h.router, admin_setup.router, admin_panel.router, admin_notify.router,
+        reply_menu.router, mvp.router, shop.router, team.router, start.router, reviews.router, checkin.router, schedule.router, results.router, logo.router, profile.router, season_h.router, predictions.router, admin_setup.router, admin_panel.router, admin_notify.router,
         admin_deputies.router, admin_history.router, admin_broadcast.router, admin_checks.router, contact.router, registration.router, fallback.router,
     ):
         dp.include_router(r)

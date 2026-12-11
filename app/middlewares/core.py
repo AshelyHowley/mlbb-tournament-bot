@@ -36,3 +36,22 @@ class UserTrackMiddleware(BaseMiddleware):
                 except Exception:
                     log.exception("user tracking failed")
         return await handler(event, data)
+
+
+class GroupActivityMiddleware(BaseMiddleware):
+    """Считает сообщения участников в группах (допуск к розыгрышам). Ничего не блокирует.
+    Боту в группе нужно выключить privacy mode (BotFather → /setprivacy → Disable), иначе он видит
+    только команды и ответы себе."""
+
+    def __init__(self, shop, cfg) -> None:
+        self.shop, self.cfg = shop, cfg
+
+    async def __call__(self, handler: Callable, event: TelegramObject, data: dict[str, Any]):
+        msg = getattr(event, "message", None)
+        if (msg is not None and msg.chat.type in ("group", "supergroup") and msg.from_user and not msg.from_user.is_bot
+                and self.cfg.can_access_bot(msg.from_user.id)):  # закрытый режим: чужих не трогаем вовсе
+            try:
+                await self.shop.track(msg.from_user.id)
+            except Exception:
+                log.exception("group activity tracking failed")
+        return await handler(event, data)
