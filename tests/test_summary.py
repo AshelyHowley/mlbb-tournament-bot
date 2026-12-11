@@ -23,6 +23,8 @@ async def test_summary_numbers(h, pool):
         await c.execute("INSERT INTO match_reports (match_id, reporter_id, winner_id, score_w, score_l, status) "
                         "SELECT $1, 1, team_a_id, 1, 0, 'resolved' FROM matches WHERE id=$1", m)
     await h.svc.season.penalize([5], "неявка: Ghost")
+    async with pool.acquire() as c:  # в жизни неявки снимают до завершения; здесь штраф позже - сдвигаем конец
+        await c.execute("UPDATE tournaments SET completed_at = datetime('now', '+1 minute') WHERE id = $1", tid)
     text = await h.svc.summary.build(tid)
     assert "Команд: <b>4</b>" in text and "Сыграно матчей: <b>4</b>" in text
     assert "Споров по результатам: 1" in text and "снято на чек-ине — 1" in text

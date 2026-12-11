@@ -13,6 +13,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardButton as B, Message
 
 from app.bot.context import Services
+from app.handlers import user_pick
 from app.handlers.common import show
 from app.keyboards.common import kb
 from app.services.tournament_setup import fmt_local, utcnow
@@ -134,9 +135,16 @@ async def st_admin(cb, svc, args, state) -> None:
         await svc.roles.remove_streamer(int(args[1]))
     if args and args[0] == "add":
         await state.set_state(StreamerAdd.username)
-        await show(cb, "🎥 Пришлите @username стримера (он должен хотя бы раз открыть бота).",
+        await show(cb, "🆔 Пришлите Telegram ID (число) или @username стримера.",
                    kb([[B(text="❌ Отмена", callback_data="st:adm")]]))
         return
+    if args and args[0] == "pick":
+        rows, page_no, last = await user_pick.page(svc.team.pool, int(args[1]), exclude=set(await svc.roles.streamers()))
+        await show(cb, "🎥 Выберите пользователя — он сразу станет стримером (свежие сверху):",
+                   user_pick.picker_kb(rows, page_no, last, "st:adm:mk", "st:adm:pick", "st:adm"))
+        return
+    if args and args[0] == "mk":
+        await _grant(cb.bot, svc, int(args[1]), cb.from_user.id)
     await state.clear()
     ids = await svc.roles.streamers()
     async with svc.team.pool.acquire() as db:
@@ -150,7 +158,9 @@ async def st_admin(cb, svc, args, state) -> None:
         buttons.append([B(text=f"❌ Снять {name[:24]}", callback_data=f"st:adm:del:{uid}")])
     if not ids:
         lines.append("Пока никого.")
-    buttons += [[B(text="➕ Добавить", callback_data="st:adm:add")], [B(text="◀️ Админ-панель", callback_data="adm")]]
+    buttons += [[B(text="📋 Выбрать из пользователей", callback_data="st:adm:pick:0")],
+                [B(text="🆔 Добавить по ID / @username", callback_data="st:adm:add")],
+                [B(text="◀️ Админ-панель", callback_data="adm")]]
     await show(cb, "\n".join(lines), kb(buttons))
 
 
@@ -158,20 +168,22 @@ async def st_admin(cb, svc, args, state) -> None:
 async def st_add(message: Message, state: FSMContext, svc: Services) -> None:
     if not svc.cfg.is_bot_admin(message.from_user.id):
         return
-    uname = message.text.strip().lstrip("@").lower()
-    async with svc.team.pool.acquire() as db:
-        uid = await db.fetchval("SELECT telegram_id FROM users WHERE lower(username) = $1", uname)
+    uid = await user_pick.resolve(svc.team.pool, message.text)
     if uid is None:
-        await message.answer("❌ Такого пользователя бот не знает. Пусть он откроет бота (/start), затем повторите.",
+        await message.answer("❌ Не нашёл. По @username бот находит только тех, кто открывал бота; по числовому ID — любого.",
                              reply_markup=kb([[B(text="❌ Отмена", callback_data="st:adm")]]))
         return
     await state.clear()
-    await svc.roles.add_streamer(uid, message.from_user.id)
-    await message.answer(f"✅ @{esc(uname)} — стример.", reply_markup=kb([[B(text="◀️ Стримеры", callback_data="st:adm")]]))
-    try:
-        await message.bot.send_message(uid, "🎥 Вам выдана роль стримера турнира: в главном меню появилась кнопка «🎥 Стрим».")
-    except TelegramAPIError:
-        pass
+    await _grant(message.bot, svc, uid, message.from_user.id)
+    await message.answer("✅ Стример добавлен.", reply_markup=kb([[B(text="◀️ Стримеры", callback_data="st:adm")]]))
+
+
+async def _grant(bot: Bot, svc: Services, uid: int, by: int) -> None:
+    if await svc.roles.add_streamer(uid, by):
+        try:
+            await bot.send_message(uid, "🎥 Вам выдана роль стримера турнира: в главном меню появилась кнопка «🎥 Стрим».")
+        except TelegramAPIError:
+            pass
 
 
 async def streamer_tick(bot: Bot, svc: Services, now=None) -> None:

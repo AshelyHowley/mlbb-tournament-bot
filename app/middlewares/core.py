@@ -71,3 +71,26 @@ class GroupCommandMiddleware(BaseMiddleware):
                 log.exception("bind_support failed")
             return None
         return await handler(event, data)
+
+
+class StaffAuditMiddleware(BaseMiddleware):
+    """Пишет в журнал каждую кнопку и личное сообщение персонала (кроме главного админа). Ничего не блокирует."""
+
+    def __init__(self, audit) -> None:
+        self.audit = audit
+
+    async def __call__(self, handler: Callable, event: TelegramObject, data: dict[str, Any]):
+        try:
+            cb = getattr(event, "callback_query", None)
+            msg = getattr(event, "message", None)
+            if cb is not None and cb.from_user and await self.audit.watched(cb.from_user.id):
+                from app.services.audit import button_label
+                label = button_label(getattr(cb.message, "reply_markup", None), cb.data) if cb.message else None
+                await self.audit.record(cb.from_user.id, "button", cb.data or "", label)
+            elif (msg is not None and msg.chat.type == "private" and msg.from_user
+                  and await self.audit.watched(msg.from_user.id)):
+                from app.services.audit import describe_message
+                await self.audit.record(msg.from_user.id, "message", describe_message(msg))
+        except Exception:
+            log.exception("staff audit failed")
+        return await handler(event, data)

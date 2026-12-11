@@ -3,7 +3,12 @@ another deputy, escalate their own rights, or change who the main admin is."""
 from __future__ import annotations
 
 from aiogram import F, Router
-from aiogram.types import CallbackQuery
+from aiogram.filters import StateFilter
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import CallbackQuery, Message
+
+from app.handlers import user_pick
 
 from app.bot.context import Services
 from app.handlers.common import IsAdmin, show
@@ -140,34 +145,64 @@ async def reject(cb: CallbackQuery, svc: Services) -> None:
         except Exception:
             pass
 
-@router.callback_query(F.data == "dep:pick")
-async def pick_from_users(cb: CallbackQuery, svc: Services) -> None:
+class DeputyAdd(StatesGroup):
+    who = State()
+
+
+@router.callback_query(F.data.regexp(r"^dep:pick:\d{1,6}$"))
+async def pick_from_users(cb: CallbackQuery, state: FSMContext, svc: Services) -> None:
     await cb.answer()
-    async with svc.team.pool.acquire() as conn:
-        rows = await conn.fetch(
-            "SELECT telegram_id AS user_id, username, full_name FROM users ORDER BY full_name LIMIT 30"
-        )
-    if not rows:
-        await show(cb, "Нет участников.", akb.deputy_menu(0, 0))
+    await state.clear()
+    active = {r["user_id"] for r in await svc.deputies.list_active()}
+    rows, page_no, last = await user_pick.page(svc.team.pool, int(cb.data.split(":")[2]),
+                                               exclude=active | {svc.cfg.admin_id})
+    await show(cb, "🛡 Выберите пользователя — он сразу станет заместителем (свежие сверху):",
+               user_pick.picker_kb(rows, page_no, last, "dep:make", "dep:pick", "dep:menu"))
+
+
+@router.callback_query(F.data == "dep:id")
+async def ask_id(cb: CallbackQuery, state: FSMContext) -> None:
+    await cb.answer()
+    await state.set_state(DeputyAdd.who)
+    await show(cb, "🆔 Пришлите Telegram ID (число) или @username будущего заместителя.",
+               akb.kb([[akb.B(text="❌ Отмена", callback_data="dep:menu")]]))
+
+
+@router.message(StateFilter(DeputyAdd.who), F.text)
+async def got_id(message: Message, state: FSMContext, svc: Services) -> None:
+    uid = await user_pick.resolve(svc.team.pool, message.text)
+    if uid is None:
+        await message.answer("❌ Не нашёл. По @username бот находит только тех, кто открывал бота; "
+                             "по числовому ID — любого.", reply_markup=akb.kb([[akb.B(text="❌ Отмена", callback_data="dep:menu")]]))
         return
-    from aiogram.types import InlineKeyboardButton as B, InlineKeyboardMarkup
-    buttons = [[B(text=f"{r['full_name'] or r['username'] or r['user_id']}", callback_data=f"dep:make:{r['user_id']}")] for r in rows]
-    buttons.append([B(text="◀️ Назад", callback_data="dep:menu")])
-    await show(cb, "🛡 Выберите участника для назначения заместителем:", InlineKeyboardMarkup(inline_keyboard=buttons))
+    await state.clear()
+    await _make(message.bot, svc, message.from_user.id, uid, message)
 
 
 @router.callback_query(F.data.regexp(r"^dep:make:\d{1,18}$"))
 async def make_deputy(cb: CallbackQuery, svc: Services) -> None:
     await cb.answer()
-    uid = parse_int(cb.data.split(":")[2])
+    await _make(cb.bot, svc, cb.from_user.id, parse_int(cb.data.split(":")[2]), cb)
+
+
+async def _make(bot, svc: Services, admin_id: int, uid: int, event) -> None:
     try:
-        await svc.deputies.approve(cb.from_user.id, uid)
-    except Exception as e:
-        await show(cb, f"Ошибка: {e}", akb.deputy_menu(0, 0))
+        await svc.deputies.add_direct(admin_id, uid)
+    except ServiceError as e:
+        await show(event, e.user_message, await _menu_kb(svc))
         return
-    await show(cb, "✅ Заместитель назначен.", akb.deputy_menu(0, 0))
+    await show(event, f"✅ Заместитель назначен: {await _who(svc, uid)}.", await _menu_kb(svc))
     try:
-        await cb.bot.send_message(uid, "🛡 Вас назначили заместителем турнира.")
+        await bot.send_message(uid, "🛡 Вас назначили заместителем турнира. Админ-панель — в /start.")
     except Exception:
         pass
 
+
+async def _who(svc: Services, uid: int) -> str:
+    async with svc.team.pool.acquire() as db:
+        r = await db.fetchrow("SELECT telegram_id, username, full_name FROM users WHERE telegram_id = $1", uid)
+    return esc(user_pick.label(r)) if r else f"id{uid}"
+
+
+async def _menu_kb(svc: Services):
+    return akb.deputy_menu(len(await svc.deputies.pending()), len(await svc.deputies.list_active()))

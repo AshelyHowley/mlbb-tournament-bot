@@ -33,6 +33,7 @@ from app.handlers import (
     events as events_h,
     streamer,
     support,
+    audit,
     contact,
     fallback,
     registration,
@@ -42,7 +43,7 @@ from app.handlers import (
     team,
 )
 from app.middlewares.access import AccessMiddleware
-from app.middlewares.core import GroupActivityMiddleware, GroupCommandMiddleware, UserTrackMiddleware
+from app.middlewares.core import GroupActivityMiddleware, GroupCommandMiddleware, StaffAuditMiddleware, UserTrackMiddleware
 from app.middlewares.throttle import ThrottleMiddleware
 from app.services.admin import AdminService
 from app.services.broadcast import BroadcastService
@@ -74,6 +75,7 @@ from app.services.countdown import CountdownService
 from app.services.events import EventsService
 from app.services.summary import SummaryService
 from app.services.support import SupportService
+from app.services.audit import AuditService
 
 
 def build_bot(cfg: Config) -> Bot:
@@ -86,6 +88,7 @@ def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
     season = SeasonService(archive_path_for(cfg.database_url), pool, cfg.timezone)
     schedule, coins = ScheduleService(pool, setup), CoinService(pool, cfg.timezone)
     team, reg = TeamService(pool), RegistrationService(pool)
+    roles = RoleService(pool, cfg)
     return Services(
         cfg=cfg,
         reg=reg,
@@ -98,7 +101,7 @@ def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
         tournaments=TournamentService(pool),
         deputies=DeputyService(pool),
         result_notify=ResultNotifyService(pool, bot),
-        roles=RoleService(pool, cfg),
+        roles=roles,
         archive=PlayerArchive(archive_path_for(cfg.database_url)),
         check=ParticipantCheckService(pool, bot, sub),
         setup=setup,
@@ -118,6 +121,7 @@ def build_services(cfg: Config, pool: object, bot: Bot) -> Services:
         events=EventsService(pool, setup, reg),
         summary=SummaryService(pool, archive_path_for(cfg.database_url)),
         support=SupportService(pool),
+        audit=AuditService(pool, roles, cfg),
         hall=HallService(archive_path_for(cfg.database_url), pool, cfg.timezone),
     )
 
@@ -133,10 +137,11 @@ def build_dispatcher(svc: Services, pool: object, storage: BaseStorage | None = 
     dp.update.outer_middleware(AccessMiddleware(svc.cfg))
     dp.update.outer_middleware(ThrottleMiddleware(svc.roles))  # flood limit before any DB write
     dp.update.outer_middleware(UserTrackMiddleware(pool))
+    dp.update.outer_middleware(StaffAuditMiddleware(svc.audit))  # журнал действий персонала
     # order matters: deep-link /start (team) before plain /start & menu, admin routers gate themselves
     # (IsStaff, or IsAdmin for deputy management), fallback last
     for r in (
-        reply_menu.router, mvp.router, shop.router, team.router, start.router, reviews.router, checkin.router, schedule.router, results.router, logo.router, profile.router, season_h.router, predictions.router, agents.router, hall.router, cards_h.router, banner.router, events_h.router, streamer.router, support.router, waitlist.router, admin_setup.router, admin_panel.router, admin_notify.router,
+        reply_menu.router, mvp.router, shop.router, team.router, start.router, reviews.router, checkin.router, schedule.router, results.router, logo.router, profile.router, season_h.router, predictions.router, agents.router, hall.router, cards_h.router, banner.router, events_h.router, streamer.router, support.router, audit.router, waitlist.router, admin_setup.router, admin_panel.router, admin_notify.router,
         admin_deputies.router, admin_history.router, admin_broadcast.router, admin_checks.router, contact.router, registration.router, fallback.router,
     ):
         dp.include_router(r)

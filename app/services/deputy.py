@@ -9,6 +9,7 @@ from app.repositories import deputies as deputies_repo
 from app.repositories import users as users_repo
 from app.services.errors import DeputyInviteClaimed, DeputyLimitReached, NotFound
 from app.services.registration import TgUser
+from app.services.roles import roles_changed
 from app.utils.text import INVITE_TOKEN_RE, new_invite_token
 
 MAX_DEPUTIES = 2
@@ -76,7 +77,23 @@ class DeputyService:
                     raise DeputyLimitReached()
                 await deputies_repo.add_deputy(conn, inv["candidate_id"], invite_id, main_admin_id)
                 await deputies_repo.decide_invite(conn, invite_id, "approved", main_admin_id)
+            roles_changed()
             return await deputies_repo.get_invite(conn, invite_id)
+
+    async def add_direct(self, main_admin_id: int, user_id: int) -> None:
+        """Назначить заместителя сразу, без ссылки-приглашения (главный админ выбрал из списка или по ID)."""
+        if user_id == main_admin_id:
+            raise NotFound("Пользователь")
+        async with self.pool.acquire() as conn:
+            async with conn.transaction():
+                if await deputies_repo.is_active_deputy(conn, user_id):
+                    return
+                if await deputies_repo.active_count(conn) >= MAX_DEPUTIES:
+                    raise DeputyLimitReached()
+                for uid in (user_id, main_admin_id):  # ссылки на users: заводим строку, если человека ещё нет
+                    await conn.execute("INSERT INTO users (telegram_id, full_name) VALUES ($1, '') ON CONFLICT DO NOTHING", uid)
+                await deputies_repo.add_deputy(conn, user_id, None, main_admin_id)
+        roles_changed()
 
     async def reject(self, main_admin_id: int, invite_id: int) -> None:
         async with self.pool.acquire() as conn:
@@ -91,3 +108,4 @@ class DeputyService:
         async with self.pool.acquire() as conn:
             if not await deputies_repo.revoke(conn, deputy_id, main_admin_id):
                 raise NotFound("Заместитель")
+        roles_changed()

@@ -29,7 +29,7 @@ async def test_streamer_role(h, pool):
     await h.press(ADMIN_ID, "theadmin", "st:adm")
     await h.press(ADMIN_ID, "theadmin", "st:adm:add")
     await h.say(ADMIN_ID, "theadmin", "@streamy")
-    assert "стример" in h.last()
+    assert "стример" in h.last().lower()
     await h.press(900, "streamy", "menu")
     assert "🎥 Стрим" in h.buttons()
     async with pool.acquire() as c:

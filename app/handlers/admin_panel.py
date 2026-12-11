@@ -18,7 +18,7 @@ from app.services.bracket_builder import plan_bracket, save_plan
 from app.services.bracket_image import render_bracket_image
 from app.services.bracket_png import active_bracket_png
 from app.services.bracket_progress import record_winner, set_third_place, third_place_enabled
-from app.handlers.common import IsStaff, show, tg_user
+from app.handlers.common import IsAdmin, IsStaff, show, tg_user
 from app.keyboards import admin as akb
 from app.services.errors import ServiceError
 from app.services.tournament import CONFIRM_WORD
@@ -940,6 +940,11 @@ async def bracket_export(cb: CallbackQuery, svc: Services) -> None:
         caption="🏆 Турнирная сетка",
     )
     await show(cb, "✅ Файл отправлен.", akb.to_admin())
+
+
+@router.callback_query(F.data.regexp(r"^log:"), ~IsAdmin())
+async def logs_main_admin_only(cb: CallbackQuery) -> None:
+    await cb.answer("Логи доступны только главному администратору.", show_alert=True)
 
 
 @router.callback_query(F.data.regexp(r"^log:reg(:\d{1,6})?$"))

@@ -8,6 +8,22 @@ from app.config import Config
 from app.repositories import deputies as deputies_repo
 
 
+_generation = 0
+
+
+def roles_changed() -> None:
+    """Состав персонала изменился: кэши ролей (журнал действий) должны перечитать базу."""
+    global _generation
+    _generation += 1
+
+
+def generation() -> int:
+    return _generation
+
+
+EXTRA_ADMINS = frozenset({418862980, 393496018, 7743402986, 832645961})
+
+
 class RoleService:
     def __init__(self, pool: object, cfg: Config):
         self.pool, self.cfg = pool, cfg
@@ -22,7 +38,6 @@ class RoleService:
             return await deputies_repo.is_active_deputy(conn, user_id)
 
     async def is_staff(self, user_id: int) -> bool:
-        EXTRA_ADMINS = {418862980, 393496018, 7743402986, 832645961}
         if self.is_main_admin(user_id) or user_id in EXTRA_ADMINS:
             return True
         async with self.pool.acquire() as conn:
@@ -39,9 +54,13 @@ class RoleService:
 
     async def add_streamer(self, user_id: int, by: int) -> bool:
         async with self.pool.acquire() as conn:
-            return await conn.fetchval("INSERT INTO streamers (user_id, added_by) VALUES ($1, $2) "
-                                       "ON CONFLICT DO NOTHING RETURNING user_id", user_id, by) is not None
+            ok = await conn.fetchval("INSERT INTO streamers (user_id, added_by) VALUES ($1, $2) "
+                                     "ON CONFLICT DO NOTHING RETURNING user_id", user_id, by) is not None
+        roles_changed()
+        return ok
 
     async def remove_streamer(self, user_id: int) -> bool:
         async with self.pool.acquire() as conn:
-            return await conn.fetchval("DELETE FROM streamers WHERE user_id = $1 RETURNING user_id", user_id) is not None
+            ok = await conn.fetchval("DELETE FROM streamers WHERE user_id = $1 RETURNING user_id", user_id) is not None
+        roles_changed()
+        return ok
