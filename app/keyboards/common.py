@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Optional, Sequence
 
 from aiogram.types import InlineKeyboardButton as B
-from aiogram.types import InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
 
 from app.config import Config
 from app.services.registration import ROLES, MyRegistration
@@ -28,6 +28,26 @@ def main_menu(cfg: Config, reg: Optional[MyRegistration], is_admin: bool) -> Inl
     if is_admin:
         rows.append([B(text="🛠 Админ-панель", callback_data="adm")])
     return kb(rows)
+
+# ---- кнопочное меню внизу экрана (вместо обычной клавиатуры) ----
+BTN_MENU = "🏠 Главное меню"
+BTN_BRACKET = "🏆 Турнирная сетка"
+BTN_ME = "👤 Моя регистрация"
+BTN_HOF = "🏅 Зал славы"
+BTN_ADMIN = "🛠 Админ-панель"
+REPLY_BUTTONS = frozenset({BTN_MENU, BTN_BRACKET, BTN_ME, BTN_HOF, BTN_ADMIN})
+
+
+def reply_menu(is_staff: bool) -> ReplyKeyboardMarkup:
+    rows = [
+        [KeyboardButton(text=BTN_MENU), KeyboardButton(text=BTN_BRACKET)],
+        [KeyboardButton(text=BTN_ME), KeyboardButton(text=BTN_HOF)],
+    ]
+    if is_staff:
+        rows.append([KeyboardButton(text=BTN_ADMIN)])
+    return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True, is_persistent=True,
+                               input_field_placeholder="Выберите пункт меню")
+
 
 def back_to_menu() -> InlineKeyboardMarkup:
     return kb([[B(text="◀️ В меню", callback_data="menu")]])

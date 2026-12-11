@@ -48,6 +48,7 @@ from app.handlers import (
     contact,
     fallback,
     registration,
+    reply_menu,
     reviews,
     start,
     team,
@@ -127,7 +128,7 @@ class Harness:
         self.svc.check.interval = 0
         # never touch the real player_archive.db from tests
         self.svc.archive = PlayerArchive(str(Path(tempfile.mkdtemp()) / "player_archive.db"))
-        for r in (reviews, start, team, admin_panel, admin_matches, admin_notify, admin_deputies, admin_history, admin_broadcast, admin_checks, contact, registration, fallback):
+        for r in (reply_menu, reviews, start, team, admin_panel, admin_matches, admin_notify, admin_deputies, admin_history, admin_broadcast, admin_checks, contact, registration, fallback):
             r.router._parent_router = None  # module-level routers are reused across per-test dispatchers
         self.dp = build_dispatcher(self.svc, pool, storage)
         self._uid = 0
@@ -216,7 +217,8 @@ class Harness:
         for m in self.tg.requests:
             rm = getattr(m, "reply_markup", None)
             if rm:
-                out += [b.text for row in rm.inline_keyboard for b in row]
+                # только инлайн-кнопки; нижнее кнопочное меню (ReplyKeyboardMarkup) проверяется отдельно
+                out += [b.text for row in getattr(rm, "inline_keyboard", None) or [] for b in row]
         return out
 
     def answers(self) -> list[AnswerCallbackQuery]:

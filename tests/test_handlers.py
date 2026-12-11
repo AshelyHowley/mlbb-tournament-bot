@@ -431,3 +431,39 @@ async def test_regression_delete_team_with_matches_removes_its_pairs_not_error(h
     assert (await counts(pool))[0] == 1
     async with pool.acquire() as c:
         assert await c.fetchval("SELECT count(*) FROM matches") == 0
+
+
+# ------------------------------------------------------------------ bottom button menu
+async def test_start_gives_bottom_button_menu(h, pool):
+    from aiogram.types import ReplyKeyboardMarkup
+    await h.say(555, "player", "/start")
+    kb = [m.reply_markup for m in h.tg.requests if isinstance(getattr(m, "reply_markup", None), ReplyKeyboardMarkup)]
+    assert kb and "🏆 Турнирная сетка" in [b.text for r in kb[0].keyboard for b in r]
+    assert "🛠 Админ-панель" not in [b.text for r in kb[0].keyboard for b in r]
+    h.clear()
+    await h.say(ADMIN_ID, "theadmin", "/start")
+    kb = [m.reply_markup for m in h.tg.requests if isinstance(getattr(m, "reply_markup", None), ReplyKeyboardMarkup)]
+    assert "🛠 Админ-панель" in [b.text for r in kb[0].keyboard for b in r]
+
+
+async def test_bottom_menu_buttons_open_sections(h, pool):
+    await h.say(555, "player", "🏅 Зал славы")
+    assert "Зал Славы" in h.last()
+    await h.say(555, "player", "🏆 Турнирная сетка")
+    assert "Турнирная сетка" in h.last()
+    await h.say(555, "player", "👤 Моя регистрация")
+    assert "не зарегистрированы" in h.last()
+    await h.say(555, "player", "🏠 Главное меню")
+    assert "Турнир Mobile Legends" in h.last()
+    await h.say(555, "player", "🛠 Админ-панель")  # не персонал: панель не открывается
+    assert "Админ-панель" not in h.last()
+    await h.say(ADMIN_ID, "theadmin", "🛠 Админ-панель")
+    assert "Админ-панель" in h.last()
+
+
+async def test_bottom_menu_button_interrupts_pending_dialog(h, pool):
+    await h.press(ADMIN_ID, "theadmin", "adm:tname")
+    await h.say(ADMIN_ID, "theadmin", "🏠 Главное меню")
+    assert await h.svc.tournaments.active_name() is None  # не сохранилось как название
+    await h.say(ADMIN_ID, "theadmin", "Кубок")
+    assert await h.svc.tournaments.active_name() is None  # диалог прерван

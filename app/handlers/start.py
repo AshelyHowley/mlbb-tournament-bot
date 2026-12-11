@@ -18,9 +18,16 @@ from app.services.bracket_png import active_bracket_png
 router = Router(name="start")
 
 
+async def send_reply_menu(message: Message, svc: Services) -> None:
+    """Кнопочное меню внизу экрана. Отдельным сообщением: у одного сообщения может быть только одна клавиатура."""
+    await message.answer("⌨️ Меню — кнопками внизу экрана.",
+                         reply_markup=kbs.reply_menu(await svc.roles.is_staff(message.from_user.id)))
+
+
 @router.message(CommandStart())
 async def cmd_start(message: Message, state: FSMContext, svc: Services) -> None:
     await state.clear()
+    await send_reply_menu(message, svc)
     text, markup = await menu_view(svc, message.from_user.id)
     await message.answer(text, reply_markup=markup)
 
@@ -43,6 +50,10 @@ async def cb_menu(cb: CallbackQuery, state: FSMContext, svc: Services) -> None:
 @router.callback_query(F.data == "me")
 async def cb_me(cb: CallbackQuery, svc: Services) -> None:
     await cb.answer()
+    await show_me(cb, svc)
+
+
+async def show_me(cb: CallbackQuery | Message, svc: Services) -> None:
     uid = cb.from_user.id
     reg = await svc.reg.my_registration(uid)
     if reg is None:
@@ -69,6 +80,10 @@ async def cb_bracket(cb: CallbackQuery, svc: Services) -> None:
         await cb.answer()
     except TelegramBadRequest:
         pass  # устаревшее нажатие - сетку всё равно показываем
+    await show_bracket(cb, svc)
+
+
+async def show_bracket(cb: CallbackQuery | Message, svc: Services) -> None:
     pages = render_bracket(await svc.admin.bracket_rows(), await svc.tournaments.active_name())
     png = await active_bracket_png(svc.team.pool)
     # кнопка «назад» - под последним сообщением (под картинкой, если она есть)
@@ -218,5 +233,9 @@ HOF_TEXT = """〰️Чат Mobile Legends/ Tournament Chat 〰️
 @router.callback_query(F.data == "hof")
 async def hall_of_fame(cb: CallbackQuery, svc: Services) -> None:
     await cb.answer()
-    await show(cb, HOF_TEXT, kbs.back_to_menu())
+    await show_hof(cb)
+
+
+async def show_hof(event: CallbackQuery | Message) -> None:
+    await show(event, HOF_TEXT, kbs.back_to_menu())
 

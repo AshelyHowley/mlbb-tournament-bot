@@ -18,6 +18,7 @@ from app.handlers import (
     contact,
     fallback,
     registration,
+    reply_menu,
     reviews,
     start,
     team,
@@ -75,7 +76,7 @@ def build_dispatcher(svc: Services, pool: object, storage: BaseStorage | None = 
     # order matters: deep-link /start (team) before plain /start & menu, admin routers gate themselves
     # (IsStaff, or IsAdmin for deputy management), fallback last
     for r in (
-        team.router, start.router, reviews.router, admin_panel.router, admin_notify.router,
+        reply_menu.router, team.router, start.router, reviews.router, admin_panel.router, admin_notify.router,
         admin_deputies.router, admin_history.router, admin_broadcast.router, admin_checks.router, contact.router, registration.router, fallback.router,
     ):
         dp.include_router(r)
