@@ -162,6 +162,11 @@ async def menu_view(svc: Services, user_id: int):
     else:
         text += "✅ Вы зарегистрированы."
     markup = main_menu(svc.cfg, reg, await svc.roles.is_staff(user_id))
+    s = await svc.setup.get()
+    if s.rules or s.hero_bans:
+        from aiogram.types import InlineKeyboardButton
+        markup.inline_keyboard.insert(len(markup.inline_keyboard) - 1 if markup.inline_keyboard else 0,
+                                      [InlineKeyboardButton(text="📜 Правила турнира", callback_data="rules:show")])
     if reg is not None and await svc.results.pending_for(user_id):  # капитан с незавершённым матчем
         from aiogram.types import InlineKeyboardButton
         markup.inline_keyboard.insert(0, [InlineKeyboardButton(text="🎮 Мой матч", callback_data="mm:show")])

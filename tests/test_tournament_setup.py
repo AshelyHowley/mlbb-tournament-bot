@@ -191,6 +191,10 @@ async def test_questionnaire_full_flow_opens_registration(h, pool):
     await h.say(ADMIN_ID, "theadmin", "6000р")
     await h.press(ADMIN_ID, "theadmin", "ts:skip")
     await h.say(ADMIN_ID, "theadmin", "Ling, Fanny")
+    assert "Правила турнира" in h.last()
+    await h.say(ADMIN_ID, "theadmin", "x" * 3001)
+    assert "до 3000" in h.last()
+    await h.say(ADMIN_ID, "theadmin", "Опоздание 10 минут — техническое поражение.")
     assert "Анкета турнира" in h.last() and "6000р" in h.last() and "Ling, Fanny" in h.last()
     await h.press(ADMIN_ID, "theadmin", "ts:save")
     assert "Анкета сохранена" in h.last()
@@ -246,3 +250,13 @@ async def test_questionnaire_is_staff_only(h, pool):
 def _key(h):
     from aiogram.fsm.storage.base import StorageKey
     return StorageKey(bot_id=h.bot.id, chat_id=ADMIN_ID, user_id=ADMIN_ID)
+
+
+async def test_rules_visible_in_menu(h, pool):
+    await h.say(5, "player05", "/start")
+    assert "📜 Правила турнира" not in h.buttons()
+    await fill_setup(h.svc, rules="Без читов <b>", hero_bans="Ling")
+    await h.say(5, "player05", "/start")
+    assert "📜 Правила турнира" in h.buttons()
+    await h.press(5, "player05", "rules:show")
+    assert "Без читов &lt;b&gt;" in h.last() and "Ling" in h.last()

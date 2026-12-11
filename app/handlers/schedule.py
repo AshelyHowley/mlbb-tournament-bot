@@ -111,3 +111,26 @@ async def admin_schedule(cb: CallbackQuery, svc: Services) -> None:
     lines += ["", "✅ сыгран · 🎮 ID лобби передан · 🔔 напоминание отправлено · ⏳ ждёт"]
     text = "\n".join(lines)
     await show(cb, text[:4000], back)
+
+
+# ------------------------------------------------------------------ rules of the tournament
+async def rules_text(svc: Services) -> str:
+    s = await svc.setup.get()
+    parts = [f"📜 <b>Правила турнира{' «' + esc(s.name) + '»' if s.name else ''}</b>"]
+    if s.rules:
+        parts.append(esc(s.rules))
+    if s.hero_bans:
+        parts.append(f"🚫 <b>Баны героев:</b> {esc(s.hero_bans)}")
+    if s.tasks:
+        parts.append(f"🎯 <b>Задания:</b> {esc(s.tasks)}")
+    if s.rewards:
+        parts.append(f"🏆 <b>Награды:</b> {esc(s.rewards)}")
+    if len(parts) == 1:
+        parts.append("Правила пока не опубликованы.")
+    return "\n\n".join(parts)[:4000]
+
+
+@router.callback_query(F.data == "rules:show")
+async def rules_show(cb: CallbackQuery, svc: Services) -> None:
+    await cb.answer()
+    await show(cb, await rules_text(svc), kb([[B(text="◀️ В меню", callback_data="menu")]]))

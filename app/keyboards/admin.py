@@ -105,7 +105,7 @@ def registration(open_: bool, complete: bool = True, auto: bool = True) -> Inlin
 SETUP_EDIT_FIELDS = (
     ("name", "Название"), ("reg_open_at", "Открытие"), ("starts_at", "Старт"), ("reg_close_at", "Закрытие"),
     ("battle_type", "Тип боёв"), ("format", "Формат"), ("team_limit", "Лимит"), ("rewards", "Награды"),
-    ("tasks", "Задания"), ("hero_bans", "Баны героев"),
+    ("tasks", "Задания"), ("hero_bans", "Баны героев"), ("rules", "Правила"),
 )
 
 

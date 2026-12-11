@@ -31,6 +31,7 @@ log = logging.getLogger(__name__)
 DB_FMT = "%Y-%m-%d %H:%M:%S"
 CLOSE_BEFORE_START = timedelta(hours=24)
 TEXT_MAX_LEN = 500
+RULES_MAX_LEN = 3000
 LIMIT_MIN, LIMIT_MAX = 2, 128
 
 BATTLE_TYPES = {"5x5": "5×5", "2x2": "2×2", "1x1": "1×1", "mixed": "Смешанный"}
@@ -89,12 +90,12 @@ def fmt_local(value, tz_name: str) -> str:
     return local.strftime("%d.%m %H:%M" if local.year == this_year else "%d.%m.%Y %H:%M")
 
 
-def clean_text(raw: Optional[str]) -> Optional[str]:
-    """Награды / задания / баны: до 500 символов, пустое - None."""
+def clean_text(raw: Optional[str], max_len: int = TEXT_MAX_LEN) -> Optional[str]:
+    """Награды / задания / баны (до 500 символов), правила (до 3000): пустое - None."""
     text = "\n".join(" ".join(line.split()) for line in (raw or "").strip().splitlines()).strip()
     if not text:
         return None
-    if len(text) > TEXT_MAX_LEN:
+    if len(text) > max_len:
         raise ValueError("too long")
     return text
 
@@ -119,12 +120,13 @@ class Setup:
     rewards: Optional[str] = None
     tasks: Optional[str] = None
     hero_bans: Optional[str] = None
+    rules: Optional[str] = None
     auto_mode: bool = True
     auto_opened: bool = False
     auto_closed: bool = False
 
     REQUIRED = ("name", "reg_open_at", "starts_at", "reg_close_at", "battle_type", "format", "team_limit")
-    FIELDS = REQUIRED + ("rewards", "tasks", "hero_bans")
+    FIELDS = REQUIRED + ("rewards", "tasks", "hero_bans", "rules")
 
     @property
     def missing(self) -> list[str]:
@@ -152,7 +154,7 @@ class Setup:
 FIELD_TITLES = {
     "name": "Название", "reg_open_at": "Открытие регистрации", "starts_at": "Старт турнира",
     "reg_close_at": "Закрытие регистрации", "battle_type": "Тип боёв", "format": "Формат",
-    "team_limit": "Лимит команд", "rewards": "Награды", "tasks": "Задания", "hero_bans": "Баны героев",
+    "team_limit": "Лимит команд", "rewards": "Награды", "tasks": "Задания", "hero_bans": "Баны героев", "rules": "Правила",
 }
 
 
@@ -180,6 +182,7 @@ def summary(s: Setup, tz: str, teams: Optional[int] = None) -> str:
         f"🏆 Награды: {v(s.rewards)}",
         f"🎯 Задания: {v(s.tasks)}",
         f"🚫 Баны героев: {v(s.hero_bans)}",
+        f"📜 Правила: {esc(s.rules[:150]) + ('…' if len(s.rules) > 150 else '') if s.rules else '—'}",
     ]
     return "\n".join(lines)
 
@@ -220,13 +223,14 @@ class SetupService:
                 await conn.execute(
                     """
                     UPDATE tournaments SET name = $1, reg_open_at = $2, reg_close_at = $3, starts_at = $4,
-                           battle_type = $5, format = $6, team_limit = $7, rewards = $8, tasks = $9, hero_bans = $10,
+                           battle_type = $5, format = $6, team_limit = $7, rewards = $8, tasks = $9, hero_bans = $10, rules = $13,
                            auto_opened = CASE WHEN $11 THEN 0 ELSE auto_opened END,
                            auto_closed = CASE WHEN $12 THEN 0 ELSE auto_closed END
                      WHERE status = 'active'
                     """,
                     name, new.reg_open_at, new.reg_close_at, new.starts_at, new.battle_type, new.format,
                     new.team_limit, new.rewards, new.tasks, new.hero_bans, 1 if reopen else 0, 1 if reclose else 0,
+                    new.rules,
                 )
                 if old.starts_at != new.starts_at:  # старт перенесли - чек-ин пойдёт заново по новому времени
                     await conn.execute("UPDATE tournaments SET checkin_opened = 0, checkin_done = 0 WHERE status = 'active'")

@@ -60,6 +60,7 @@ def lobby_button(match_id: int) -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text="🎮 Отправить ID лобби", callback_data=f"lb:send:{match_id}")],
         [InlineKeyboardButton(text="🏆 Мы выиграли", callback_data=f"rs:win:{match_id}")],
         [InlineKeyboardButton(text="🚫 Соперник не явился", callback_data=f"ns:claim:{match_id}")],
+        [InlineKeyboardButton(text="📜 Правила", callback_data="rules:show")],
     ])
 
 
@@ -127,6 +128,8 @@ class ScheduleService:
             minutes = int((slot.at - now).total_seconds() // 60)
             when = (f"через {minutes} мин (≈ {fmt_local(slot.at, tz)})" if minutes >= 2 else "начинается сейчас")
             bans = f"\n🚫 Баны героев: {esc(s.hero_bans)}" if s.hero_bans else ""
+            if s.rules:
+                bans += "\n📜 Перед матчем проверьте правила турнира: кнопка «📜 Правила»."
             for cap, me, opp, opp_contact in ((m["cap_a"], m["team_a"], m["team_b"], contact_b),
                                              (m["cap_b"], m["team_b"], m["team_a"], contact_a)):
                 if not cap:

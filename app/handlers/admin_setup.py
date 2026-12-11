@@ -18,7 +18,7 @@ from app.keyboards import admin as akb
 from app.services.errors import ServiceError
 from app.services.tournament import NAME_MAX_LEN, clean_name
 from app.services.tournament_setup import (
-    BATTLE_TYPES, FIELD_TITLES, FORMATS, LIMIT_MAX, LIMIT_MIN, TEXT_MAX_LEN, Setup, check_order, clean_text, fmt_local, from_db,
+    BATTLE_TYPES, FIELD_TITLES, FORMATS, LIMIT_MAX, LIMIT_MIN, RULES_MAX_LEN, TEXT_MAX_LEN, Setup, check_order, clean_text, fmt_local, from_db,
     parse_limit, parse_local, summary, to_db, utcnow, with_start,
 )
 from app.utils.text import esc
@@ -40,15 +40,18 @@ class SetupForm(StatesGroup):
     rewards = State()
     tasks = State()
     hero_bans = State()
+    rules = State()
     preview = State()
 
 
-WIZARD = ("name", "reg_open_at", "starts_at", "battle_type", "format", "team_limit", "rewards", "tasks", "hero_bans")
-OPTIONAL = ("rewards", "tasks", "hero_bans")
+WIZARD = ("name", "reg_open_at", "starts_at", "battle_type", "format", "team_limit", "rewards", "tasks", "hero_bans",
+          "rules")
+OPTIONAL = ("rewards", "tasks", "hero_bans", "rules")
 TEXT_PROMPTS = {
     "rewards": ("🏆 <b>Награды</b>", "Главный приз и дополнительные награды, например: <code>6000р + 500 алмазов MVP</code>."),
     "tasks": ("🎯 <b>Задания</b>", "Челленджи и ачивки турнира, например: <code>первая кровь до 2-й минуты</code>."),
-    "hero_bans": ("🚫 <b>Баны героев</b>", "Герои, запрещённые на турнире, через запятую."),
+    "hero_bans": ("🚫 <b>Баны героев</b>", "Герои, запрещённые на турнире, через запятую. Например, запрет повторять героя в серии."),
+    "rules": ("📜 <b>Правила турнира</b>", "Общие правила: лобби, драфт, опоздания, поведение. Игроки увидят их в меню и перед каждым матчем."),
 }
 
 
@@ -162,7 +165,8 @@ async def _ask(target, state: FSMContext, svc: Services, field: str, note: str =
         extra.append([B(text=str(n), callback_data=f"ts:lim:{n}") for n in (8, 16, 32)])
     else:
         title, hint = TEXT_PROMPTS[field]
-        text = f"{title} (необязательно)\n\n{hint}\nДо {TEXT_MAX_LEN} символов."
+        limit = RULES_MAX_LEN if field == "rules" else TEXT_MAX_LEN
+        text = f"{title} (необязательно)\n\n{hint}\nДо {limit} символов."
         extra.append([B(text="🗑 Убрать" if edit else "⏭ Пропустить", callback_data="ts:skip")])
     if current and edit:
         text += f"\n\nСейчас: <b>{esc(current)}</b>"
@@ -282,13 +286,14 @@ async def got_limit(message: Message, state: FSMContext, svc: Services) -> None:
     await _next(message, state, svc, "team_limit")
 
 
-@router.message(StateFilter(SetupForm.rewards, SetupForm.tasks, SetupForm.hero_bans), F.text)
+@router.message(StateFilter(SetupForm.rewards, SetupForm.tasks, SetupForm.hero_bans, SetupForm.rules), F.text)
 async def got_text(message: Message, state: FSMContext, svc: Services) -> None:
     field = _field_of(await state.get_state())
     try:
-        value = clean_text(message.text)
+        limit = RULES_MAX_LEN if field == "rules" else TEXT_MAX_LEN
+        value = clean_text(message.text, limit)
     except ValueError:
-        await _ask(message, state, svc, field, error=f"❌ Слишком длинно: до {TEXT_MAX_LEN} символов.")
+        await _ask(message, state, svc, field, error=f"❌ Слишком длинно: до {limit} символов.")
         return
     await _set(state, **{field: value})
     await _next(message, state, svc, field)
@@ -350,7 +355,7 @@ async def pick_limit(cb: CallbackQuery, state: FSMContext, svc: Services) -> Non
     await _next(cb, state, svc, "team_limit")
 
 
-@router.callback_query(StateFilter(SetupForm.rewards, SetupForm.tasks, SetupForm.hero_bans), F.data == "ts:skip")
+@router.callback_query(StateFilter(SetupForm.rewards, SetupForm.tasks, SetupForm.hero_bans, SetupForm.rules), F.data == "ts:skip")
 async def skip_text(cb: CallbackQuery, state: FSMContext, svc: Services) -> None:
     await cb.answer()
     field = _field_of(await state.get_state())
